@@ -1,0 +1,27 @@
+// The Worker behind https://ink-ml.finnb.tech. Cloudflare builds and deploys it on every
+// push to main (npx wrangler deploy).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "handwriting-web",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    // The API never falls through to a file, and a file never shadows the API.
+    "run_worker_first": ["/api/*"]
+  },
+  "routes": [{ "pattern": "ink-ml.finnb.tech", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  // Variables set in the dashboard stay when a deploy runs. Secrets always stay.
+  "keep_vars": true,
+  "observability": { "enabled": true },
+  // Settings that are not secret. Everything secret (DATABASE_URL, TOKEN_KEY, INVITE_CODE,
+  // the Hugging Face token and the OAuth client) is a secret on the Worker.
+  "vars": {
+    "APP_ORIGIN": "https://ink-ml.finnb.tech",
+    "HF_DATASET": "finnbusse/handwriting-ml-userdb",
+    "ADMIN_HF_USERS": "finnbusse"
+  }
+}

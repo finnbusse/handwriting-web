@@ -1,5 +1,5 @@
-// The API of the sample-collection app: sign-in, consent, lines. Runs in Cloudflare
-// Pages Functions and, for tests and local development, in Node 22.
+// The API of the sample-collection app: sign-in, consent, lines. Runs in a Cloudflare
+// Worker and, for tests and local development, in Node 22.
 //
 //   ctx = { env, db: { query(sql, params) -> rows }, waitUntil(promise) }
 import * as hub from './hub.js';

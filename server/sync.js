@@ -14,7 +14,9 @@ const CHECK_MAX = 12;       // after a failed removal: look at this many files o
 const CLAIM_SECONDS = 90;       // an unfinished claim is free again after this
 
 export const hfBase = (env) => (env.HF_BASE || 'https://huggingface.co').replace(/\/$/, '');
-export const ownerTarget = (env) => (env.HF_DATASET && env.HF_DATASET_TOKEN ? { repo: env.HF_DATASET, token: env.HF_DATASET_TOKEN } : null);
+// The token for the collection dataset: HF_DATASET_TOKEN, or the name Hugging Face's own tools use.
+const ownerToken = (env) => env.HF_DATASET_TOKEN || env.HUGGINGFACE_ACCESS_TOKEN || null;
+export const ownerTarget = (env) => (env.HF_DATASET && ownerToken(env) ? { repo: env.HF_DATASET, token: ownerToken(env) } : null);
 export const userDatasetName = (env) => env.USER_DATASET_NAME || 'handschrift-proben';
 
 const idsJson = (rows) => JSON.stringify(rows.map((r) => r.id));
