@@ -3,10 +3,16 @@
   X-Frame-Options: DENY
   Referrer-Policy: same-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=()
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
 
 /hw/prompts/*
   Cache-Control: public, max-age=3600
 
 /hw/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/ink/js/engine/kernel.wasm
+  Cache-Control: public, max-age=3600
+
+/ink/fonts/*
   Cache-Control: public, max-age=31536000, immutable

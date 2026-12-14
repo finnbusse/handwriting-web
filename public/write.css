@@ -1,0 +1,5 @@
+/* The page "Meine Schrift": only what the research app's stylesheet does not bring. */
+.write-note { display: grid; place-items: center; min-height: 70dvh; padding: 24px; }
+.write-note-in { max-width: 30rem; display: grid; gap: 12px; justify-items: start; }
+.write-note-in h1 { margin: 0; font-size: 1.35rem; }
+.write-note-in p { margin: 0; line-height: 1.5; }

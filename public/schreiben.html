@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Meine Schrift</title>
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F3F5F7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14171C" media="(prefers-color-scheme: dark)">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="stylesheet" href="/ink/styles.css">
+<link rel="stylesheet" href="/write.css">
+<script type="module" src="/js/write.js"></script>
+</head>
+<body data-route="boot">
+<!-- The writing view of the research app (public/ink/, see its MANIFEST.json), unchanged.
+     js/write.js hands it the models this person was given. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></symbol>
+    <symbol id="i-eraser" viewBox="0 0 24 24"><path d="M8.5 19.5 3.8 14.8a1.8 1.8 0 0 1 0-2.6l8.4-8.4a1.8 1.8 0 0 1 2.6 0l4.4 4.4a1.8 1.8 0 0 1 0 2.6l-8.8 8.7z"/><path d="M8.6 8.4l7 7"/><path d="M8.5 19.5H20"/></symbol>
+    <symbol id="i-clear" viewBox="0 0 24 24"><path d="M5 7h14"/><path d="M10 7V5h4v2"/><path d="M7 7l1 12h8l1-12"/></symbol>
+    <symbol id="i-skip" viewBox="0 0 24 24"><path d="M5 6l7 6-7 6"/><path d="M13 6l7 6-7 6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-again" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.05-4.95"/><path d="M19 4v4h-4"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+    <symbol id="i-cloud-alert" viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 10.5 3.75 3.75 0 0 0 7 18z"/><path d="M12 9.5v3.5"/><path d="M12 15.4v.2"/></symbol>
+    <symbol id="i-cloud-check" viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 10.5 3.75 3.75 0 0 0 7 18z"/><path d="M9.4 13.4l1.9 1.9 3.5-3.6"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 10.5 3.75 3.75 0 0 0 7 18z"/><path d="M12 15v-5M9.8 12.2 12 10l2.2 2.2"/></symbol>
+    <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l1.2-4.4L15.8 5a2 2 0 0 1 2.8 0l.4.4a2 2 0 0 1 0 2.8L8.4 18.8 4 20z"/><path d="M14 6.8l3.2 3.2"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="M7.5 10.5 12 15l4.5-4.5"/><path d="M5 19h14"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.6v.2"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></symbol>
+    <symbol id="i-nib" viewBox="0 0 24 24"><path d="M12 3.5 17.5 10 12 20.5 6.5 10z"/><path d="M12 13.2v7.3"/><circle cx="12" cy="11.6" r="1.4"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4"/><path d="M7.5 8.5 12 4l4.5 4.5"/><path d="M5 12v6.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V12"/></symbol>
+    <symbol id="i-shrink" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5"/></symbol>
+    <symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M6 13l6 6 6-6"/></symbol>
+    <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M9.5 5v14"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M13.5 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9z"/><path d="M13.5 3.5V9H19"/><path d="M8.5 13h7M8.5 16.5h5"/></symbol>
+  </defs>
+</svg>
+
+
+<header class="bar" id="bar">
+  <nav class="tabs" aria-label="Bereiche">
+    <a href="/#/erfassen">Schreiben</a>
+    <a href="/#/zeilen">Meine Zeilen</a>
+    <a href="/schreiben" aria-current="page">Meine Schrift</a>
+    <a href="/#/uebersicht" id="tab-admin" hidden>Übersicht</a>
+  </nav>
+  <div class="bar-right">
+    <a class="iconbtn" href="/#/konto" aria-label="Konto" title="Konto">
+      <svg class="ic"><use href="#i-gear"/></svg>
+    </a>
+  </div>
+</header>
+
+<main id="main">
+  <section class="view write-note" id="v-note" hidden>
+    <div class="write-note-in">
+      <h1 id="note-title"></h1>
+      <p id="note-text"></p>
+      <a class="btn primary" id="note-link" href="/">Zur Startseite</a>
+    </div>
+  </section>
+
+  <section class="view view-write" id="v-schreiben" hidden>
+    <div class="gen" id="gen" data-mode="zettel">
+
+      <!-- Zettel: a short text on a sheet of its own size; Seite: A4 pages and a PDF (page-view.js) -->
+      <div class="gen-modes" role="radiogroup" aria-label="Art">
+        <button class="gen-choice" type="button" role="radio" aria-checked="true" data-mode="zettel">Zettel</button>
+        <button class="gen-choice" type="button" role="radio" aria-checked="false" data-mode="seite">Seite</button>
+      </div>
+
+      <!-- The sheet. It is always there; without a model it says why and what to do. -->
+      <div class="gen-stage" id="gen-stage">
+        <div class="gen-paper" id="gen-paper">
+          <canvas class="gen-lines" id="gen-lines" aria-hidden="true"></canvas>
+          <div id="gen-canvas" role="img" aria-label="Geschriebener Text"></div>
+          <p class="gen-empty" id="gen-empty">Hier erscheint deine Schrift.</p>
+          <div class="gen-state" id="gen-model" role="status">
+            <div class="gen-state-in">
+              <p id="gm-text"></p>
+              <div class="pbar" id="gm-bar" hidden><span id="gm-fill"></span></div>
+              <div class="gen-state-actions" id="gm-actions">
+                <button class="btn primary" id="gm-signin" type="button" hidden>Anmelden</button>
+                <a class="btn primary" id="gm-capture" href="/#/erfassen" hidden>Zeilen schreiben</a>
+                <button class="btn" id="gm-retry" type="button" hidden><span>Nochmal versuchen</span></button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Seite: the A4 pages, one canvas each; a tap on a word marks its piece for rewriting; two fingers zoom -->
+      <div class="pg-stage" id="pg-stage" data-only="seite" hidden>
+        <div class="pg-pages" id="pg-pages">
+          <p class="pg-empty" id="pg-empty">Hier erscheinen deine Seiten.</p>
+          <div class="pg-pick" id="pg-pick" hidden><button class="pg-redo" id="pg-redo" type="button"><svg class="ic" aria-hidden="true"><use href="#i-again"/></svg><span>Neu schreiben</span></button></div>
+        </div>
+        <!-- over the pages, at the lower edge of the view: back to the pen; the zoom and its reset -->
+        <div class="pg-float">
+          <button class="pg-live" id="pg-live" type="button" aria-label="Zum Stift springen" title="Zum Stift springen" hidden><span><svg class="ic" aria-hidden="true"><use href="#i-arrow-down"/></svg></span></button>
+          <button class="pg-zoom" id="pg-zoom" type="button" aria-label="Zoom zurücksetzen" title="Zoom zurücksetzen" hidden><span id="pg-zoom-text">100 %</span></button>
+        </div>
+      </div>
+
+      <div class="gen-dock" id="gen-work" hidden>
+        <div class="gen-row">
+          <div class="gen-status">
+            <span class="gen-busy" id="gen-busy" hidden><span class="pen-dot" aria-hidden="true"></span><span id="gen-busy-text" role="status">schreibt …</span></span>
+            <span class="gen-busy" id="pg-busy" data-only="seite" hidden><span class="pen-dot" aria-hidden="true"></span><span id="pg-busy-text" role="status"></span><span class="pbar" id="pg-bar" hidden><span id="pg-fill"></span></span></span>
+            <span class="gen-info pg-info" id="pg-info" data-only="seite" role="status" hidden></span>
+            <span class="gen-info" id="gen-info"><span id="gi-text" role="status"></span><span class="pbar" id="gi-bar" hidden><span id="gi-fill"></span></span></span>
+          </div>
+          <div class="gen-tools">
+            <button class="gen-tool" id="pg-now" data-only="seite" type="button" aria-label="Sofort zeigen" hidden><svg class="ic" aria-hidden="true"><use href="#i-skip"/></svg><span class="pg-long">Sofort zeigen</span><span class="pg-short">Sofort</span></button>
+            <button class="gen-tool" id="gen-again" data-only="zettel" type="button" title="Denselben Text noch einmal schreiben" disabled><svg class="ic" aria-hidden="true"><use href="#i-again"/></svg><span>Nochmal</span></button>
+            <button class="gen-tool" id="gen-style-btn" type="button" aria-expanded="false" aria-controls="gen-style"><svg class="ic" aria-hidden="true"><use href="#i-nib"/></svg><span>Stil</span></button>
+            <div class="gen-menu-wrap" data-only="zettel">
+              <button class="gen-tool" id="gen-save" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="gen-save-menu" disabled><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg><span>Speichern</span></button>
+              <div class="gen-menu" id="gen-save-menu" role="menu" hidden>
+                <button type="button" role="menuitem" id="gen-png" disabled>Als Bild</button>
+                <button type="button" role="menuitem" id="gen-ink-png" disabled>Ohne Papier</button>
+                <button type="button" role="menuitem" id="gen-svg" disabled>Als SVG</button>
+                <button type="button" role="menuitem" id="gen-copy" disabled hidden>Kopieren</button>
+              </div>
+            </div>
+            <button class="gen-tool" id="pg-share" data-only="seite" type="button" aria-label="Teilen" disabled hidden><svg class="ic" aria-hidden="true"><use href="#i-share"/></svg><span class="pg-long">Teilen</span></button>
+            <button class="gen-tool" id="pg-pdf" data-only="seite" type="button" disabled><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg><span class="pg-long">PDF herunterladen</span><span class="pg-short">PDF</span></button>
+          </div>
+        </div>
+        <!-- Seite: marks for a touch keyboard, on the selection or the current line (editor-tools.js) -->
+        <div class="pg-marks" id="pg-marks" data-only="seite" role="toolbar" aria-label="Auszeichnen">
+          <button class="gen-tool" type="button" data-tool="heading">Überschrift</button>
+          <button class="gen-tool" type="button" data-tool="list">Liste</button>
+          <button class="gen-tool" type="button" data-tool="check">Kästchen</button>
+          <button class="gen-tool" type="button" data-tool="bold">kräftig</button>
+          <button class="gen-tool" type="button" data-tool="underline">unterstreichen</button>
+          <button class="gen-tool" type="button" data-tool="mark">markieren</button>
+          <button class="gen-tool" type="button" data-tool="color">Farbe</button>
+          <button class="gen-tool" type="button" data-tool="arrow">Pfeil</button>
+          <button class="gen-tool" type="button" data-tool="box">Merkkasten</button>
+          <button class="gen-tool" type="button" data-tool="center">Mitte</button>
+          <button class="gen-tool" type="button" data-tool="date">Datum</button>
+        </div>
+
+        <!-- Stil: the look of the sheet (the same options as when recording), then the finer controls -->
+        <div class="gen-style" id="gen-style" hidden>
+          <div class="gen-style-main">
+            <div class="gen-opt gen-opt-pen"><span class="gen-opt-l" id="gs-pen-l">Stift</span>
+              <div class="gen-choices" role="radiogroup" aria-labelledby="gs-pen-l">
+                <button class="gen-choice" type="button" role="radio" aria-checked="false" data-k="pen" data-v="fineliner">Fineliner</button>
+                <button class="gen-choice" type="button" role="radio" aria-checked="false" data-k="pen" data-v="fueller">Füller</button>
+                <button class="gen-choice" type="button" role="radio" aria-checked="false" data-k="pen" data-v="bleistift">Bleistift</button>
+              </div>
+            </div>
+            <div class="gen-opt gen-opt-width"><span class="gen-opt-l" id="gs-width-l">Strichstärke</span>
+              <div class="gen-choices" role="radiogroup" aria-labelledby="gs-width-l">
+                <button class="gen-choice gen-w" type="button" role="radio" aria-checked="false" data-k="width" data-v="0.14" aria-label="Sehr fein" title="Sehr fein"><i style="height:1px"></i></button>
+                <button class="gen-choice gen-w" type="button" role="radio" aria-checked="false" data-k="width" data-v="0.19" aria-label="Fein" title="Fein"><i style="height:1.5px"></i></button>
+                <button class="gen-choice gen-w" type="button" role="radio" aria-checked="false" data-k="width" data-v="0.25" aria-label="Mittel" title="Mittel"><i style="height:2px"></i></button>
+                <button class="gen-choice gen-w" type="button" role="radio" aria-checked="false" data-k="width" data-v="0.32" aria-label="Kräftig" title="Kräftig"><i style="height:3px"></i></button>
+                <button class="gen-choice gen-w" type="button" role="radio" aria-checked="false" data-k="width" data-v="0.42" aria-label="Dick" title="Dick"><i style="height:4px"></i></button>
+              </div>
+            </div>
+            <label class="gen-opt" data-only="zettel"><span class="gen-opt-l">Größe</span><input type="range" id="gen-size" min="6" max="30" step="1" value="11"></label>
+            <div class="gen-opt" data-only="seite"><span class="gen-opt-l" id="gs-docsize-l">Schrift</span>
+              <div class="gen-choices" role="radiogroup" aria-labelledby="gs-docsize-l">
+                <button class="gen-choice" type="button" role="radio" aria-checked="false" data-k="docsize" data-v="klein">Klein</button>
+                <button class="gen-choice" type="button" role="radio" aria-checked="true" data-k="docsize" data-v="mittel">Mittel</button>
+                <button class="gen-choice" type="button" role="radio" aria-checked="false" data-k="docsize" data-v="gross">Groß</button>
+              </div>
+            </div>
+            <div class="gen-opt gen-opt-paper"><span class="gen-opt-l" id="gs-paper-l">Papier</span>
+              <div class="gen-choices" role="radiogroup" aria-labelledby="gs-paper-l">
+                <button class="gen-choice" type="button" role="radio" aria-checked="false" data-k="paper" data-v="blanko">Blanko</button>
+                <button class="gen-choice" type="button" role="radio" aria-checked="false" data-k="paper" data-v="liniert">Liniert</button>
+                <button class="gen-choice" type="button" role="radio" aria-checked="false" data-k="paper" data-v="kariert">Kariert</button>
+              </div>
+            </div>
+            <div class="gen-opt gen-opt-scheme"><span class="gen-opt-l" id="gs-scheme-l">Farben</span>
+              <div class="gen-choices" role="radiogroup" aria-labelledby="gs-scheme-l">
+                <button class="gen-choice" type="button" role="radio" aria-checked="false" data-k="scheme" data-v="dark_on_light">Dunkel auf hell</button>
+                <button class="gen-choice" type="button" role="radio" aria-checked="false" data-k="scheme" data-v="light_on_dark">Hell auf dunkel</button>
+              </div>
+            </div>
+            <div class="gen-opt gen-opt-more"><button class="gen-more-btn" id="gen-more-btn" type="button" aria-expanded="false" aria-controls="gen-more">Erweitert<i aria-hidden="true"></i></button></div>
+          </div>
+          <div class="gen-style-more" id="gen-more" hidden>
+            <label class="gen-opt gen-opt-model" id="gen-model-row" hidden><span class="gen-opt-l">Modell</span>
+              <select class="gen-select" id="gen-model-pick"><option value="newest">Neuestes</option></select></label>
+            <label class="gen-opt"><span class="gen-opt-l">Lesbarkeit</span><input type="range" id="gen-bias" min="0" max="1.2" step="0.05" value="0.4"></label>
+            <label class="gen-opt" data-only="zettel"><span class="gen-opt-l">Zeilenabstand</span><input type="range" id="gen-spacing" min="5" max="9" step="0.25" value="6.5"></label>
+            <div class="gen-opt" id="gen-ink-row"><span class="gen-opt-l" id="gen-ink-l">Tinte</span>
+              <div class="gen-inks" id="gen-inks" role="radiogroup" aria-labelledby="gen-ink-l">
+                <button class="gen-ink" type="button" role="radio" aria-checked="true" data-ink="blueblack" aria-label="Blauschwarz" title="Blauschwarz"><i></i></button>
+                <button class="gen-ink" type="button" role="radio" aria-checked="false" data-ink="black" aria-label="Schwarz" title="Schwarz"><i></i></button>
+                <button class="gen-ink" type="button" role="radio" aria-checked="false" data-ink="blue" aria-label="Königsblau" title="Königsblau"><i></i></button>
+              </div>
+            </div>
+            <div class="gen-opt" data-only="seite"><span class="gen-opt-l">Ansicht</span>
+              <label class="pg-switch"><input type="checkbox" role="switch" id="pg-animate" checked><span>Schreiben zeigen</span></label>
+            </div>
+            <div class="gen-opt" data-only="seite"><span class="gen-opt-l">PDF</span>
+              <label class="pg-switch"><input type="checkbox" role="switch" id="pg-textlayer" checked><span>Text durchsuchbar</span></label>
+            </div>
+          </div>
+        </div>
+
+        <div class="gen-composer" data-only="zettel">
+          <label class="sr-only" for="gen-text">Text</label>
+          <textarea id="gen-text" rows="1" maxlength="4000" placeholder="Was soll ich schreiben?" autocomplete="off" spellcheck="true" enterkeyhint="enter"></textarea>
+          <button class="gen-go" id="gen-write" type="button" title="Strg + Eingabe">Schreiben</button>
+          <button class="gen-go stop" id="gen-cancel" type="button" hidden><i aria-hidden="true"></i>Abbrechen</button>
+        </div>
+        <div class="gen-composer pg-composer" data-only="seite">
+          <label class="sr-only" for="pg-text">Text für die Seiten</label>
+          <textarea id="pg-text" rows="2" placeholder="Text tippen oder einfügen" autocomplete="off" spellcheck="true" enterkeyhint="enter"></textarea>
+          <!-- "Textdatei öffnen" beside the pages: above the text's right edge (in the Formatierung row it would not fit) -->
+          <button class="gen-tool pg-open-btn pg-open-wide" id="pg-open-wide" type="button" aria-controls="pg-text" aria-label="Textdatei öffnen" title="Textdatei öffnen"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg></button>
+          <button class="gen-tool" id="pg-restart" type="button" hidden>Neu schreiben</button>
+          <button class="gen-go" id="pg-write" type="button" title="Strg + Eingabe">Schreiben</button>
+          <button class="gen-go stop" id="pg-cancel" type="button" hidden><i aria-hidden="true"></i>Anhalten</button>
+        </div>
+        <!-- Formatierung: what to type for headings, lists, marks; the format; an example (format-help.js) -->
+        <div class="pg-fmt-row" data-only="seite">
+          <button class="gen-tool pg-editor-btn" id="pg-editor-btn" type="button" aria-controls="pg-text" aria-expanded="true" aria-label="Text ausblenden"><svg class="ic" aria-hidden="true"><use href="#i-panel"/></svg></button>
+          <button class="gen-tool" id="pg-format" type="button" aria-expanded="false" aria-controls="pg-format-panel">Formatierung</button>
+          <!-- a text too long for the clipboard comes in from a file (editor-tools.js) -->
+          <button class="gen-tool pg-open-btn" id="pg-open" type="button" aria-controls="pg-text" aria-label="Textdatei öffnen" title="Textdatei öffnen"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg></button>
+          <input type="file" id="pg-file" accept=".txt,.md,.tex,text/plain" tabindex="-1" aria-hidden="true" hidden>
+          <span class="pg-detected" id="pg-detected"></span>
+          <button class="gen-tool pg-size-btn" id="pg-size-btn" type="button" aria-controls="pg-text" aria-label="Textfeld vergrößern"><svg class="ic" aria-hidden="true"><use href="#i-expand"/></svg></button>
+        </div>
+        <div class="pg-fmt" id="pg-format-panel" data-only="seite" role="region" aria-label="Formatierung" hidden>
+          <div class="pg-fmt-top">
+            <div class="gen-opt"><span class="gen-opt-l" id="pg-format-l">Format</span>
+              <div class="gen-choices pg-fmt-choices" role="radiogroup" aria-labelledby="pg-format-l"></div>
+            </div>
+            <div class="pg-fmt-example">
+              <button class="gen-tool" id="pg-example" type="button">Beispiel einsetzen</button>
+              <button class="gen-tool" id="pg-example-keep" type="button" hidden>Behalten</button>
+              <button class="gen-tool" id="pg-example-undo" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-undo"/></svg><span>Rückgängig</span></button>
+            </div>
+          </div>
+          <label class="pg-switch"><input type="checkbox" role="switch" id="pg-unwrap" checked><span>Kopierte Zeilenumbrüche zusammenführen</span></label>
+          <dl class="pg-ref"></dl>
+        </div>
+        <p class="gen-note" id="gen-note" data-only="zettel" role="status" hidden></p>
+        <p class="gen-note" id="gen-chars" data-only="zettel" hidden></p>
+        <p class="gen-note" id="gen-bad" data-only="zettel" hidden></p>
+        <p class="gen-note" id="pg-note" data-only="seite" role="status" hidden></p>
+        <p class="gen-note" id="pg-chars" data-only="seite" hidden></p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

@@ -25,6 +25,7 @@
   <nav class="tabs" aria-label="Bereiche">
     <a href="#/erfassen" data-route="erfassen">Schreiben</a>
     <a href="#/zeilen" data-route="zeilen">Meine Zeilen</a>
+    <a href="/schreiben" id="tab-write" hidden>Meine Schrift</a>
     <a href="#/uebersicht" data-route="uebersicht" id="tab-admin" hidden>Übersicht</a>
   </nav>
   <div class="bar-right">
@@ -187,6 +188,26 @@
         <h1 id="adm-name">&nbsp;</h1>
         <p class="muted" id="adm-sub">&nbsp;</p>
         <dl class="kv" id="adm-facts"></dl>
+        <section class="group adm-write" id="adm-write" aria-labelledby="aw-title" hidden>
+          <h2 id="aw-title">Eigene Schrift</h2>
+          <label class="aw-switch"><input id="aw-on" type="checkbox" role="switch"><span>Seite „Meine Schrift“ freigeben</span></label>
+          <div class="row aw-fields">
+            <label class="field grow" for="aw-first"><span>Vorname</span>
+              <input id="aw-first" type="text" autocomplete="off" autocapitalize="words" spellcheck="false" maxlength="40"></label>
+            <label class="field grow" for="aw-handle"><span>Nutzername (steht in den Modellnamen)</span>
+              <input id="aw-handle" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="24" placeholder="z. B. anna"></label>
+          </div>
+          <p class="fine">Modelle, die diese Person auswählen kann. Eines ist der Standard und ist bei ihr vorausgewählt.</p>
+          <div class="aw-models" id="aw-models"></div>
+          <div class="row-actions aw-actions">
+            <span class="fine" id="aw-state" role="status"></span>
+            <button class="btn primary" id="aw-save" type="button">Speichern</button>
+          </div>
+          <details class="aw-log">
+            <summary>Was die Person schreiben ließ</summary>
+            <ul class="aw-entries" id="aw-log"></ul>
+          </details>
+        </section>
         <ul class="lines" id="adm-lines"></ul>
         <div class="row-actions"><button class="btn" id="adm-more" type="button" hidden>Mehr anzeigen</button></div>
       </div>

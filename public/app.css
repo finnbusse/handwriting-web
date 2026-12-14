@@ -144,3 +144,20 @@ body[data-route="start"] .door { display: grid; }
 .adm-back::before { content: ""; width: 9px; height: 9px; border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); margin-right: 2px; }
 #adm-one h1 { margin-bottom: 2px; }
 #adm-one .kv { margin: 18px 0 8px; }
+
+/* Übersicht, one person: the page "Meine Schrift" and their models */
+.adm-write { margin-top: 20px; display: grid; gap: 14px; }
+.aw-switch { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.aw-fields { gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+.aw-fields .field { min-width: 12rem; }
+.aw-models { display: grid; gap: 6px; }
+.aw-model { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--line, rgba(128,128,128,.3)); border-radius: 10px; }
+.aw-use { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+.aw-text { display: grid; min-width: 0; }
+.aw-text strong { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.aw-text span { font-size: .85em; opacity: .75; }
+.aw-default { display: flex; align-items: center; gap: 6px; font-size: .9em; white-space: nowrap; }
+.aw-actions { align-items: center; justify-content: flex-end; gap: 12px; }
+.aw-log summary { cursor: pointer; }
+.aw-entries { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 10px; }
+.aw-entries p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }

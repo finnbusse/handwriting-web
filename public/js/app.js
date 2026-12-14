@@ -57,6 +57,7 @@ function show(route, arg) {
   if (route === 'konto') renderAccount();
   if (route === 'uebersicht') renderAdmin(arg);
   $('tab-admin').hidden = !(app.user && app.user.is_admin);
+  $('tab-write').hidden = !(app.user && app.user.write);
   if (route !== 'erfassen') window.scrollTo(0, 0);
 }
 
@@ -468,6 +469,7 @@ async function renderPerson(key, more) {
     if (adm.key !== key) return;
     if (!r.ok) { $('adm-sub').textContent = r.status === 404 ? 'Diese Person gibt es nicht (mehr).' : 'Die Zeilen konnten nicht geladen werden.'; return; }
     const w = r.data.writer;
+    if (!more) renderWriteBox(key, w);
     const o = (adm.data && adm.data.writers.find((x) => x.key === key)) || null;
     $('adm-name').textContent = nameOf(w);
     $('adm-sub').textContent = `${w.username ? `Angemeldet mit Hugging Face als ${w.username}, dabei` : 'Dabei'} seit ${day(w.created_at)}.`;
@@ -498,6 +500,76 @@ async function renderPerson(key, more) {
     if (!adm.lines.length) $('adm-sub').textContent += ' Noch keine Zeilen.';
     $('adm-more').hidden = !r.data.more;
   } finally { adm.loading = false; }
+}
+
+// ---------- one person: the page "Meine Schrift", their models, what they had written ----------
+
+const KIND = { lora: 'Adapter', full: 'ganzes Modell' };
+const WRITE_ERRORS = {
+  handle: 'Der Nutzername braucht 2 bis 24 Zeichen: Kleinbuchstaben, Ziffern, - oder _.',
+  handle_taken: 'Diesen Nutzernamen hat schon jemand.',
+  first_name: 'Der Vorname passt so nicht.',
+  models: 'Eines der Modelle gibt es nicht mehr. Bitte die Seite neu laden.',
+};
+
+async function renderWriteBox(key, w) {
+  const box = $('adm-write');
+  box.hidden = true;
+  $('aw-state').textContent = '';
+  const [r, log] = await Promise.all([api('GET', '/api/admin/write'), api('GET', `/api/admin/writers/${encodeURIComponent(key)}/log?limit=40`)]);
+  if (adm.key !== key || !r.ok) return;
+  const st = r.data.writers.find((x) => x.key === key) || { models: [], write_enabled: false, handle: null, default_model: null };
+  adm.first = w.first_name || '';
+  $('aw-on').checked = !!st.write_enabled;
+  $('aw-first').value = adm.first;
+  $('aw-handle').value = st.handle || '';
+  const list = $('aw-models');
+  list.textContent = '';
+  for (const m of r.data.models) {
+    const row = node('div', 'aw-model');
+    const use = node('label', 'aw-use');
+    const cb = Object.assign(document.createElement('input'), { type: 'checkbox', value: m.id, checked: st.models.includes(m.id) });
+    const text = node('span', 'aw-text');
+    text.append(node('strong', '', m.name), node('span', '', [KIND[m.kind] || m.kind, m.stage === 'trial' ? `Probe${m.tag ? ` ${m.tag}` : ''}` : 'freigegeben', m.lines ? `${m.lines} Zeilen` : ''].filter(Boolean).join(', ')));
+    use.append(cb, text);
+    const def = node('label', 'aw-default');
+    const rd = Object.assign(document.createElement('input'), { type: 'radio', name: 'aw-default', value: m.id, checked: st.default_model === m.id });
+    def.append(rd, node('span', '', 'Standard'));
+    rd.addEventListener('change', () => { cb.checked = true; });
+    cb.addEventListener('change', () => { if (!cb.checked) rd.checked = false; });
+    row.append(use, def);
+    list.append(row);
+  }
+  if (!r.data.models.length) list.append(node('p', 'fine', 'Noch gibt es kein trainiertes Modell.'));
+  const entries = $('aw-log');
+  entries.textContent = '';
+  for (const e of (log.ok ? log.data.entries : [])) {
+    const li = node('li', '');
+    li.append(node('span', 'fine', `${day(e.created_at)}, ${e.mode === 'seite' ? 'Seite' : 'Zettel'}`), node('p', '', e.text.length > 600 ? `${e.text.slice(0, 600)} …` : e.text));
+    entries.append(li);
+  }
+  if (!entries.children.length) entries.append(node('li', 'fine', 'Noch nichts.'));
+  box.hidden = false;
+}
+
+async function saveWriteBox() {
+  const key = adm.key;
+  if (!key) return;
+  const models = [...$('aw-models').querySelectorAll('input[type=checkbox]:checked')].map((i) => i.value);
+  const def = $('aw-models').querySelector('input[type=radio]:checked');
+  const body = { write_enabled: $('aw-on').checked, handle: $('aw-handle').value.trim().toLowerCase() || null, models };
+  if (def && models.includes(def.value)) body.default_model = def.value;
+  const first = $('aw-first').value.trim();
+  if (first && first !== adm.first) body.first_name = first;
+  const r = await api('PATCH', `/api/admin/writers/${encodeURIComponent(key)}`, body);
+  if (adm.key !== key) return;
+  if (!r.ok) { $('aw-state').textContent = WRITE_ERRORS[r.data && r.data.error] || 'Speichern hat nicht geklappt.'; return; }
+  const w = r.data.writer;
+  if (body.first_name) { $('adm-name').textContent = w.first_name; adm.data = null; }
+  await renderWriteBox(key, { first_name: w.first_name });
+  $('aw-state').textContent = w.write_enabled
+    ? (w.models.length ? 'Gespeichert. Die Seite ist für diese Person freigegeben.' : 'Gespeichert. Freigegeben, aber noch ohne Modell.')
+    : 'Gespeichert. Die Seite ist für diese Person aus.';
 }
 
 async function adminSync() {
@@ -574,6 +646,7 @@ function wire() {
   $('admin-sync').addEventListener('click', busy($('admin-sync'), adminSync));
   $('admin-reload').addEventListener('click', busy($('admin-reload'), () => renderAdmin()));
   $('adm-back').addEventListener('click', () => { location.hash = '#/uebersicht'; });
+  $('aw-save').addEventListener('click', busy($('aw-save'), saveWriteBox));
   $('adm-more').addEventListener('click', () => renderPerson(adm.key, true));
   $('signout').addEventListener('click', busy($('signout'), signOut));
   $('delete-all').addEventListener('click', () => { $('delete-box').hidden = false; $('delete-yes').focus(); });
