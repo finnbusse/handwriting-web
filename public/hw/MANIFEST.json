@@ -1,14 +1,14 @@
 {
   "source": "https://github.com/finnbusse/handwriting-ml-fable",
   "path": "web/",
-  "commit": "b5ff7ca88f16bcd24b59a432a3472a6dac36270b",
+  "commit": "3d5e7bb7dc0aa0638277a71660efd27eb43fba93",
   "files": {
     "js/capture/recorder.js": "ecd0be791089a9d68d789d02b33d194c71a780be0af705ff0a45a290f5e342a4",
     "js/capture/hwline.js": "01a85bffe4c55e182f59761a8df0df77505b51fe9c311d8d2078407ee47b8d9f",
     "js/capture/qa.js": "c4003ed35b6647c9c28e2404409beede2e30f1df7bdd5400002bea6819a09450",
     "js/capture/ink.js": "1c654cb662bd4bb02bd3b6f715e7473d374509a73f0e1ab41e60fc480893ef1c",
     "js/capture/look.js": "f57057094ec48fa382eec75f285a064443aaa2379e36646a879bc4fe648ccc5f",
-    "js/capture/view.js": "d3c9cd555e436e2a5d1e627029fcb7ab2f87b94f52048f0991d40a6001373286",
+    "js/capture/view.js": "1280c492de42839f9d80c67e0d4743787c6489d5645b736667d74897b81030bb",
     "js/prompts.js": "d268ae217e85b8cc47f75aae43025c31253aadea97f991b7f2b5986447ee71f6",
     "js/store.js": "26983cf8b2be219a68c6b9ecd9d64d2b7fa815a684afd84478a2fd385eba06bb",
     "styles.css": "d37fd9d8c31eab581e161524b857d194150b42a1a26abf2c73ec505b0f501079",

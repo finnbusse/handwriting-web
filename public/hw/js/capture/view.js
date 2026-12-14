@@ -59,7 +59,7 @@ export function createCaptureView(deps) {
   // taken from, at their old place, with their own timestamps.
   let history = { undo: [], redo: [] };
   let seen = [];                // [{s, base}] every stroke recorded on this line (for edits.removed_t)
-  let erase = null;             // eraser mode: { k, single, pointerId, pointerType, rect, byButton }
+  let erase = null;             // eraser mode: { k, single, pointerId, pointerType, rect, byButton }; data-mode 'erase' (bar) or 'rub' (pen button held)
   let eraseNoteShown = false;   // the order note, once per session
   let lastConfirmRate = null;
   const activeTouches = new Set();   // touch contacts currently on the screen (palm, finger)
@@ -609,11 +609,30 @@ export function createCaptureView(deps) {
     closeMenu();
     compose();                         // work = the sheet as it is; the preview is drawn over a copy
     erase = { k: -1, single: false, pointerId: null, pointerType: null, rect: null, byButton };
+    if (byButton) { root.dataset.mode = 'rub'; return; }   // held pen button: the tools stay as they are
+    setEraseStatus('Tippe auf die Stelle, ab der alles weg soll.');
+    openEraseBar();
+  }
+
+  /** The bar with Abbrechen and Entfernen: the tap eraser, or a pen-button contact that broke off. */
+  function openEraseBar() {
     root.dataset.mode = 'erase';
     hint.hidden = true;
-    setEraseStatus('Tippe auf die Stelle, ab der alles weg soll.');
-    btn.eraseOk.disabled = true;
+    btn.eraseOk.disabled = erase.k < 0;
     if (!eraseNoteShown) { eraseNoteShown = true; toast('Neu schreiben geht nur am Ende. So bleibt die Reihenfolge richtig.', 4500); }
+  }
+
+  /** Take away what the eraser marks: one step, which Rückgängig brings back. */
+  function applyErase() {
+    if (!erase || erase.k < 0) return;
+    const k = erase.k, single = erase.single, rubbed = root.dataset.mode === 'rub';
+    const n = single ? 1 : rec.strokes.length - k;
+    leaveErase(false);                 // the new sheet is shown once, below
+    removeOp(single ? 'spot' : 'erase', k, n);
+    if (single) edits.spot++; else { edits.erase++; edits.erased_strokes += n; }
+    render(); updateTools();
+    // Rubbing has no bar that says how much goes, so the note does.
+    toast(rubbed && n > 1 ? `${n} Striche entfernt. „Rückgängig“ holt sie zurück.` : 'Entfernt. „Rückgängig“ holt es zurück.');
   }
 
   /** Back to writing; the sheet shows `work` (the line as it is). */
@@ -697,8 +716,14 @@ export function createCaptureView(deps) {
       return;                                      // no hit: the cut stays where it was
     }
     if (k === erase.k) return;
+    // Rubbing with the pen button only ever takes more, like an eraser on paper: the earliest
+    // stroke touched is the cut, and a fleck on the way does not move it.
+    const rubbing = erase.byButton && erase.k >= 0 && !erase.single;
+    if (rubbing && k > erase.k) return;
+    const single = k < rec.strokes.length - 1 && qa.strayStrokes(rec.strokes).includes(k);
+    if (rubbing && single) return;
     erase.k = k;
-    erase.single = k < rec.strokes.length - 1 && qa.strayStrokes(rec.strokes).includes(k);
+    erase.single = single;
     const n = erase.single ? 1 : rec.strokes.length - k;
     setEraseStatus(erase.single ? 'Nur dieser Fleck wird entfernt.'
       : n === 1 ? 'Dieser Strich wird entfernt.' : `Ab hier wird alles entfernt (${n} Striche).`);
@@ -710,10 +735,12 @@ export function createCaptureView(deps) {
 
   /**
    * Pen-down on the sheet: in eraser mode it erases, never writes. The S Pen side button (or
-   * the eraser end) held while touching the writing opens the eraser on that spot; held over
-   * empty paper it does nothing special, and the stroke is recorded (flagged button_pressed).
-   * An eraser opened by the side button is temporary: the next contact without the button
-   * closes it again and writes as usual.
+   * the eraser end) held while touching the writing rubs it out: what the pen passes turns
+   * red, from the earliest stroke touched on, and lifting the pen takes it away (Rückgängig
+   * brings it back). Held over empty paper the button does nothing special, and the stroke
+   * is recorded (flagged button_pressed). A contact that breaks off instead of lifting
+   * removes nothing: the bar with Entfernen appears, and the next contact without the
+   * button closes it again and writes as usual.
    */
   function claimForEraser(e) {
     if (state !== 'write') return false;
@@ -752,6 +779,10 @@ export function createCaptureView(deps) {
       erase.pointerId = null;
       lastStrokeEnd = performance.now();           // like a stroke: buttons wait 300 ms
       setQuiet(false);
+      if (root.dataset.mode !== 'rub') return;     // the tap eraser waits for Entfernen
+      if (ev === 'pointerup' && erase.k >= 0) applyErase();
+      else if (erase.k >= 0) openEraseBar();       // broke off (palm, browser gesture): ask first
+      else leaveErase();
     });
   }
 
@@ -895,16 +926,7 @@ export function createCaptureView(deps) {
   btn.again.addEventListener('click', guarded(redoOnce, { instant: true }));
   btn.erase.addEventListener('click', guarded(() => enterErase(false), { instant: true }));
   btn.eraseCancel.addEventListener('click', guarded(() => leaveErase(), { instant: true }));
-  btn.eraseOk.addEventListener('click', guarded(() => {
-    if (!erase || erase.k < 0) return;
-    const k = erase.k, single = erase.single;
-    const n = single ? 1 : rec.strokes.length - k;
-    leaveErase(false);                 // the new sheet is shown once, below
-    removeOp(single ? 'spot' : 'erase', k, n);
-    if (single) edits.spot++; else { edits.erase++; edits.erased_strokes += n; }
-    render(); updateTools();
-    toast('Entfernt. „Rückgängig“ holt es zurück.');
-  }, { instant: true }));
+  btn.eraseOk.addEventListener('click', guarded(applyErase, { instant: true }));
 
   btn.clear.addEventListener('click', guarded(() => {
     if (!rec.strokes.length) return;

@@ -36,10 +36,11 @@ async function until(fn, timeout = 8000, every = 40) {
 async function penFor(page) {
   const cdp = await page.context().newCDPSession(page);
   let clock = Date.now() / 1000;
+  let held = null;            // { button, buttons } while the pen's side button is held
   const send = (type, x, y, force) => {
     clock += 0.0021;
     return cdp.send('Input.dispatchMouseEvent', {
-      type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1,
+      type, x, y, button: held ? held.button : 'left', buttons: type === 'mouseReleased' ? 0 : held ? held.buttons : 1, clickCount: 1,
       pointerType: 'pen', force, tiltX: 0, tiltY: 20, twist: 0, timestamp: clock,
     });
   };
@@ -48,6 +49,8 @@ async function penFor(page) {
     async down(x, y) { clock = Math.max(clock, Date.now() / 1000); await send('mousePressed', x, y, 0.4); },
     async move(x, y) { await send('mouseMoved', x, y, 0.5); },
     async up(x, y) { await send('mouseReleased', x, y, 0); clock += 0.12; },
+    /** Hold or let go of the side button (what an S Pen reports as the right button). */
+    button(on) { held = on ? { button: 'right', buttons: 2 } : null; },
     async stroke(points) {
       await this.down(points[0][0], points[0][1]);
       for (let i = 1; i < points.length - 1; i++) await this.move(points[i][0], points[i][1]);
@@ -160,6 +163,30 @@ try {
   check('ink is on the sheet while the pen is still down', await inked(a.page, '#cap-canvas') > 50);
   check('buttons step back while the pen is down', await a.page.getAttribute('#cap', 'data-quiet') !== null);
   await a.pen.up(rc.left + 150, rc.top + rc.height * 0.6);
+
+  // The pen's side button rubs out: red while the pen is down, gone when it lifts.
+  const strokes = () => a.page.evaluate(() => window.__hw.app.capture.recorder.strokes.length);
+  const second = word(rc.left + 190, rc.top + rc.height * 0.6, 2);
+  await a.pen.stroke(second);
+  await settle(a.page);
+  a.pen.button(true);
+  await a.pen.down(second[6][0], second[6][1]);
+  await a.pen.move(second[8][0], second[8][1]);
+  check('pen button held on the writing: marked, nothing removed yet, the tools stay',
+    await a.page.getAttribute('#cap', 'data-mode') === 'rub' && await strokes() === 2 && !(await a.page.isVisible('#erase-ok'))
+    && JSON.stringify(await a.page.evaluate(() => window.__hw.app.capture.eraser.set)) === '[1]');
+  await a.pen.up(second[8][0], second[8][1]);
+  a.pen.button(false);
+  check('lifting the pen removes it', await until(async () => await strokes() === 1) && await a.page.getAttribute('#cap', 'data-mode') === null);
+  await settle(a.page);
+  await a.page.click('#cap-undo');
+  check('undo brings it back', await until(async () => await strokes() === 2));
+  await settle(a.page);
+  a.pen.button(true);
+  await a.pen.stroke([second[6], second[7], second[6]]);
+  a.pen.button(false);
+  check('rubbed out again, one stroke is left', await until(async () => await strokes() === 1));
+  await settle(a.page);
   await writeLine(a.page, a.pen, 3, { accept: false });
   await a.page.waitForTimeout(400);
   await shot(a.page, '03-writing');
