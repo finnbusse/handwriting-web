@@ -25,6 +25,7 @@
   <nav class="tabs" aria-label="Bereiche">
     <a href="#/erfassen" data-route="erfassen">Schreiben</a>
     <a href="#/zeilen" data-route="zeilen">Meine Zeilen</a>
+    <a href="#/uebersicht" data-route="uebersicht" id="tab-admin" hidden>Übersicht</a>
   </nav>
   <div class="bar-right">
     <a class="waiting empty" id="waiting" href="#/konto" aria-hidden="true" tabindex="-1">
@@ -38,54 +39,52 @@
 
 <main id="main">
 
-  <section class="view view-start" id="v-boot">
-    <div class="start-inner"><p class="muted" id="boot-text">Einen Moment …</p></div>
-  </section>
+  <!-- The door: starting up, signing in, first name. One sheet of school paper beside all three. -->
+  <div class="door" id="door">
+    <div class="door-main">
+      <p class="door-brand"><img src="icon.svg" alt="" width="30" height="30">Handschrift sammeln</p>
 
-  <!-- Signed out -->
-  <section class="view view-start" id="v-start" hidden>
-    <div class="start-inner">
-      <p class="eyebrow">Handschrift-Projekt</p>
-      <h1 class="start-title">Schreib ein paar Zeilen in deiner Handschrift</h1>
-      <p class="lead"><span class="owner">Finn</span> bringt einem Programm bei, wie Menschen schreiben. Dafür braucht es echte Zeilen von echten Händen. Auch von deiner.</p>
-      <ol class="steps">
-        <li><span class="step-n">1</span><div><strong>Tablet und Stift nehmen</strong><span>Apple Pencil oder S Pen. Finger und Handballen stören nicht.</span></div></li>
-        <li><span class="step-n">2</span><div><strong>Kurze Sätze abschreiben</strong><span>So wie immer. Nicht schöner, nicht langsamer.</span></div></li>
-        <li><span class="step-n">3</span><div><strong>50 Startsätze, danach so viele du magst</strong><span>Du kannst jederzeit aufhören und später weitermachen.</span></div></li>
-      </ol>
-      <p class="err" id="start-err" role="alert" hidden></p>
-      <div class="start-actions">
-        <button class="btn primary" id="start-invite" type="button" hidden>Los geht’s</button>
-        <a class="btn" id="start-hf" href="/api/auth/hf/start" hidden>Mit Hugging Face anmelden</a>
-      </div>
-      <form class="code-form" id="code-form" hidden>
-        <label class="field" for="code-input"><span id="code-label">Du hast einen Code?</span>
-          <input id="code-input" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="64" placeholder="Einladungscode oder persönlicher Code"></label>
-        <button class="btn" type="submit">Weiter</button>
-      </form>
-      <p class="fine" id="start-fine">Deine Zeilen bleiben vertraulich und werden nicht veröffentlicht.</p>
+      <section id="v-boot"><p class="muted" id="boot-text">Einen Moment …</p></section>
+
+      <!-- Signed out -->
+      <section id="v-start" hidden>
+        <h1 class="door-title">Ein paar Zeilen in deiner Handschrift</h1>
+        <p class="door-lead">Hier lernt ein Programm, wie Menschen schreiben. Dafür braucht es echte Zeilen von echten Händen. Auch von deiner.</p>
+        <p class="err" id="start-err" role="alert" hidden></p>
+        <div class="door-signin">
+          <a class="btn primary" id="start-hf" href="/api/auth/hf/start" hidden>Mit Hugging Face anmelden</a>
+          <p class="door-note" id="start-note" hidden>Hugging Face ist eine Plattform für KI-Projekte, das Konto ist kostenlos. Noch keins? <a href="https://huggingface.co/join" target="_blank" rel="noopener">Hier anlegen</a> und dann zurückkommen.</p>
+        </div>
+        <ul class="door-facts">
+          <li>Du brauchst ein Tablet mit Stift, zum Beispiel ein iPad mit Apple Pencil oder ein Galaxy Tab mit S Pen.</li>
+          <li>Du schreibst 50 kurze Sätze ab, so wie du immer schreibst. Pausen gehen jederzeit.</li>
+          <li>Deine Zeilen bleiben vertraulich und werden nicht veröffentlicht.</li>
+          <li>Hugging Face fragt beim Anmelden, ob die App Datensätze in deinem Konto anlegen darf. Dort landet eine private Kopie deiner Zeilen, nur für dich.</li>
+        </ul>
+      </section>
+
+      <!-- First name and the one tick -->
+      <section id="v-onboard" hidden>
+        <form id="onboard-form" novalidate>
+          <h1 class="door-title">Wie heißt du?</h1>
+          <div class="who">
+            <label class="field" for="ob-name"><span>Vorname</span>
+              <input id="ob-name" type="text" autocomplete="given-name" autocapitalize="words" spellcheck="false" maxlength="40"></label>
+          </div>
+          <label class="check" for="ob-consent">
+            <input id="ob-consent" type="checkbox">
+            <span>Einverstanden: Meine Zeilen dürfen für dieses Projekt genutzt werden, auch um damit Programme zu trainieren. Sie bleiben vertraulich.</span>
+          </label>
+          <p class="err" id="ob-err" role="alert" hidden></p>
+          <div class="start-actions">
+            <button class="btn primary" type="submit">Los geht’s</button>
+            <button class="btn quiet" id="ob-signout" type="button">Abbrechen</button>
+          </div>
+        </form>
+      </section>
     </div>
-  </section>
-
-  <!-- First name and the one tick -->
-  <section class="view view-start" id="v-onboard" hidden>
-    <form class="start-inner" id="onboard-form" novalidate>
-      <h1 class="start-title">Wie heißt du?</h1>
-      <div class="who">
-        <label class="field" for="ob-name"><span>Vorname</span>
-          <input id="ob-name" type="text" autocomplete="given-name" autocapitalize="words" spellcheck="false" maxlength="40"></label>
-      </div>
-      <label class="check" for="ob-consent">
-        <input id="ob-consent" type="checkbox">
-        <span>Einverstanden: <span class="owner">Finn</span> darf meine Zeilen für sein Projekt nutzen und damit Programme trainieren. Sie bleiben vertraulich.</span>
-      </label>
-      <p class="err" id="ob-err" role="alert" hidden></p>
-      <div class="start-actions">
-        <button class="btn primary" type="submit">Los geht’s</button>
-        <button class="btn quiet" id="ob-signout" type="button">Abbrechen</button>
-      </div>
-    </form>
-  </section>
+    <div class="door-sheet" aria-hidden="true"><svg class="door-ink" id="door-ink" viewBox="0 0 600 400" preserveAspectRatio="xMinYMin slice" focusable="false"></svg></div>
+  </div>
 
   <!-- The capture section (#v-erfassen) is inserted here from hw/capture.html. -->
 
@@ -121,15 +120,6 @@
         <p class="fine" id="own-dataset" hidden></p>
       </section>
 
-      <section class="group" id="g-code-box" aria-labelledby="g-code" hidden>
-        <h2 id="g-code">Auf einem anderen Gerät weiterschreiben</h2>
-        <div class="row">
-          <p id="code-text">Mit deinem persönlichen Code kommst du überall wieder an deine Zeilen.</p>
-          <div class="row-actions"><button class="btn" id="code-new" type="button">Neuen Code erzeugen</button></div>
-        </div>
-        <p class="code-show" id="code-show" hidden></p>
-      </section>
-
       <section class="group" aria-labelledby="g-pen">
         <h2 id="g-pen">Stift</h2>
         <label class="switch-row" for="set-finger">
@@ -147,12 +137,11 @@
       </section>
 
       <section class="group" id="g-admin-box" aria-labelledby="g-admin" hidden>
-        <h2 id="g-admin">Übersicht</h2>
+        <h2 id="g-admin">Admin</h2>
         <div class="row">
-          <p id="admin-sum">&nbsp;</p>
-          <div class="row-actions"><button class="btn" id="admin-sync" type="button" hidden>Jetzt abgleichen</button></div>
+          <p>Du siehst alle, die mitschreiben, und ihre Zeilen.</p>
+          <div class="row-actions"><a class="btn" href="#/uebersicht">Zur Übersicht</a></div>
         </div>
-        <div class="admin-scroll"><table class="admin" id="admin-table"></table></div>
       </section>
 
       <section class="group" aria-labelledby="g-leave">
@@ -174,6 +163,33 @@
       </section>
 
       <p class="fine version" id="version"></p>
+    </div>
+  </section>
+
+  <!-- Only for the person who collects: everyone who takes part, how far they are, their lines. -->
+  <section class="view view-settings" id="v-uebersicht" hidden>
+    <div class="settings wide">
+      <div id="adm-all">
+        <h1>Übersicht</h1>
+        <div class="adm-stats" id="adm-stats"></div>
+        <div class="row adm-state">
+          <p id="admin-sum">&nbsp;</p>
+          <div class="row-actions">
+            <button class="btn" id="admin-sync" type="button" hidden>Jetzt abgleichen</button>
+            <button class="btn" id="admin-reload" type="button">Aktualisieren</button>
+          </div>
+        </div>
+        <div class="admin-scroll"><table class="admin" id="admin-table"></table></div>
+        <p class="fine" id="adm-empty" hidden>Noch hat niemand geschrieben. Schick den Einladungslink weiter, dann tauchen die Ersten hier auf.</p>
+      </div>
+      <div id="adm-one" hidden>
+        <button class="btn quiet adm-back" id="adm-back" type="button">Alle Personen</button>
+        <h1 id="adm-name">&nbsp;</h1>
+        <p class="muted" id="adm-sub">&nbsp;</p>
+        <dl class="kv" id="adm-facts"></dl>
+        <ul class="lines" id="adm-lines"></ul>
+        <div class="row-actions"><button class="btn" id="adm-more" type="button" hidden>Mehr anzeigen</button></div>
+      </div>
     </div>
   </section>
 </main>

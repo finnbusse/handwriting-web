@@ -15,7 +15,6 @@ const { chromium } = require('playwright');
 const SHOTS = process.env.SHOTS || null;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const OWNER_REPO = 'owner/handwriting-ml-userdb';
-const INVITE = 'Klasse-10b';
 
 let passed = 0; let failed = 0;
 function check(name, ok, detail = '') {
@@ -45,7 +44,8 @@ async function penFor(page) {
     });
   };
   return {
-    async down(x, y) { await send('mousePressed', x, y, 0.4); },
+    // A pen that rested for a while starts at the present: stale samples are dropped by the sheet.
+    async down(x, y) { clock = Math.max(clock, Date.now() / 1000); await send('mousePressed', x, y, 0.4); },
     async move(x, y) { await send('mouseMoved', x, y, 0.5); },
     async up(x, y) { await send('mouseReleased', x, y, 0); clock += 0.12; },
     async stroke(points) {
@@ -105,7 +105,7 @@ hub.state.repos.set(OWNER_REPO, new Map());
 const pgx = await startDb();
 const env = {
   HF_BASE: hub.base, HF_DATASET: OWNER_REPO, HF_DATASET_TOKEN: 'owner-token', TOKEN_KEY: 'test-key',
-  INVITE_CODE: INVITE, HF_OAUTH_CLIENT_ID: 'client', HF_OAUTH_CLIENT_SECRET: 'secret', ADMIN_HF_USERS: 'finn',
+  HF_OAUTH_CLIENT_ID: 'client', HF_OAUTH_CLIENT_SECRET: 'secret', ADMIN_HF_USERS: 'finn',
 };
 const app = await serve({ db: pgx.db, env });
 const browser = await chromium.launch({ args: ['--disable-gpu'] });
@@ -122,14 +122,17 @@ async function open(opts = {}, path = '/') {
 const owner = () => hub.state.repos.get(OWNER_REPO);
 
 try {
-  // ===== A classmate with the invitation link =====
-  const a = await open({}, `/?einladung=${INVITE}`);
+  // ===== A classmate: sign in with Hugging Face, first name, one tick =====
+  hub.state.login = 'mia';
+  const a = await open({}, '/?einladung=alter-link');
   await a.page.waitForSelector('#v-start:not([hidden])');
-  check('invitation link: start screen with one button', await a.page.isVisible('#start-invite') && await a.page.isVisible('#start-hf'));
-  check('invitation link: address is cleaned up', !(await a.page.evaluate(() => location.search)));
+  check('start screen: one button, Hugging Face', await a.page.isVisible('#start-hf') && (await a.page.locator('#v-start .btn').count()) === 1);
+  check('start screen: the sheet is drawn', (await a.page.locator('#door-ink path').count()) >= 8);
+  check('an old invitation link still opens the page; the address is cleaned up', !(await a.page.evaluate(() => location.search)));
+  await a.page.waitForTimeout(6500);                 // the sheet has written itself
   await shot(a.page, '01-start');
 
-  await a.page.click('#start-invite');
+  await a.page.click('#start-hf');
   await a.page.waitForSelector('#v-onboard:not([hidden])');
   await a.page.click('#onboard-form button[type="submit"]');
   check('first name is asked for', (await a.page.textContent('#ob-err')).includes('Vornamen'));
@@ -142,7 +145,7 @@ try {
   await a.page.waitForSelector('#cap[data-state="write"]');
   const first = await a.page.evaluate(() => ({ prompt: document.getElementById('cap-prompt').textContent.trim(), writer: document.getElementById('cap-writer').textContent.trim() }));
   const [mia] = await pgx.db.query("SELECT id, writer_id, first_name, consent_at, provider FROM users WHERE first_name = 'Mia'");
-  check('account: key, first name and folder name', !!mia && /^mia-[a-z0-9]{10}$/.test(mia.writer_id) && !!mia.consent_at && mia.provider === 'code', JSON.stringify(mia));
+  check('account: key, first name and folder name', !!mia && /^mia-[a-z0-9]{10}$/.test(mia.writer_id) && !!mia.consent_at && mia.provider === 'hf', JSON.stringify(mia));
   const starter = await a.page.evaluate(() => {
     const all = window.__hw.app.prompts.prompts;
     const block = all.filter((q) => q.block === all[0].block);
@@ -200,10 +203,9 @@ try {
   // Account.
   await a.page.click('a[data-route="konto"]');
   await a.page.waitForSelector('#v-konto:not([hidden])');
-  const code = (await a.page.textContent('#code-show')).trim();
-  check('account: how the sign-in works and the personal code', (await a.page.textContent('#signin-how')).includes('Code') && /^[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}$/.test(code), code);
+  check('account: says who is signed in', (await a.page.textContent('#signin-how')).includes('Hugging Face als mia'));
   check('account: lines are safe', await until(async () => (await a.page.textContent('#safe-text')).includes('sicher gespeichert')));
-  check('account: no admin part, no own dataset', !(await a.page.isVisible('#g-admin-box')) && !(await a.page.isVisible('#own-dataset')));
+  check('account: no admin part, no overview tab; the own dataset is named', !(await a.page.isVisible('#g-admin-box')) && !(await a.page.isVisible('#tab-admin')) && (await a.page.textContent('#own-dataset')).includes('mia/handschrift-proben'));
   await shot(a.page, '06-account');
 
   // Pen test.
@@ -229,7 +231,7 @@ try {
   check('online again: the line goes up by itself', await until(async () => (await queued(a.page)) === 0, 12000));
   check('three lines stored', (await pgx.db.query('SELECT count(*)::int AS n FROM lines'))[0].n === 3);
 
-  // Reload keeps the session; sign out and come back with the personal code.
+  // Reload keeps the session; sign out and come back with the same account.
   await a.page.reload();
   await a.page.waitForSelector('#cap[data-state="write"]');
   check('reload: still signed in, progress kept', await a.page.evaluate(() => window.__hw.app.done.size) === 2);
@@ -237,13 +239,9 @@ try {
   await a.page.click('#signout');
   await a.page.waitForSelector('#v-start:not([hidden])');
   check('signed out: the API refuses', (await a.page.evaluate(async () => (await fetch('/api/progress')).status)) === 401);
-  await a.page.fill('#code-input', 'falscher-code');
-  await a.page.click('#code-form button');
-  check('wrong code is refused with a clear message', await until(async () => (await a.page.textContent('#start-err')).includes('stimmt nicht')));
-  await a.page.fill('#code-input', code.toUpperCase());
-  await a.page.click('#code-form button');
+  await a.page.click('#start-hf');
   await a.page.waitForSelector('#cap[data-state="write"]');
-  check('personal code brings the account back', await a.page.evaluate(() => window.__hw.app.user.first_name === 'Mia' && window.__hw.app.done.size === 2));
+  check('signing in again brings the account back', await a.page.evaluate(() => window.__hw.app.user.first_name === 'Mia' && window.__hw.app.done.size === 2));
   await a.ctx.close();
 
   // ===== Predicted points (iPad): shown ahead of the pen, never recorded =====
@@ -253,8 +251,9 @@ try {
       return [{ clientX: this.clientX + 8, clientY: this.clientY + 1 }, { clientX: this.clientX + 16, clientY: this.clientY + 2 }];
     };
   });
-  await p.page.goto(`${app.url}/?einladung=${INVITE}`);
-  await p.page.click('#start-invite');
+  hub.state.login = 'jonas';
+  await p.page.goto(`${app.url}/`);
+  await p.page.click('#start-hf');
   await p.page.fill('#ob-name', 'Jonas Peter');
   await p.page.check('#ob-consent');
   await p.page.click('#onboard-form button[type="submit"]');
@@ -287,7 +286,6 @@ try {
   hub.state.login = 'finn';
   const f = await open();
   await f.page.waitForSelector('#v-start:not([hidden])');
-  check('without the link: Hugging Face is the main button, no "Los geht’s"', await f.page.isVisible('#start-hf') && !(await f.page.isVisible('#start-invite')));
   await f.page.click('#start-hf');
   await f.page.waitForSelector('#v-onboard:not([hidden])');
   await f.page.fill('#ob-name', 'Finn');
@@ -303,30 +301,36 @@ try {
   await f.page.click('a[data-route="konto"]');
   await f.page.waitForSelector('#v-konto:not([hidden])');
   check('account: own dataset is named', await until(async () => (await f.page.textContent('#own-dataset')).includes('finn/handschrift-proben')));
-  check('account: overview lists the three writers', await until(async () => (await f.page.locator('#admin-table tr').count()) === 4), String(await f.page.locator('#admin-table tr').count()));
-  check('account: no personal code for a Hugging Face account', !(await f.page.isVisible('#g-code-box')));
+  check('account: the admin part points to the overview', await f.page.isVisible('#g-admin-box'));
   await f.page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   await shot(f.page, '09-account-owner');
+
+  // ----- the overview: everyone, how far they are, their lines -----
+  await f.page.click('#tab-admin');
+  await f.page.waitForSelector('#v-uebersicht:not([hidden])');
+  check('overview: lists the three writers', await until(async () => (await f.page.locator('#admin-table tr').count()) === 4), String(await f.page.locator('#admin-table tr').count()));
+  const miaRow = f.page.locator('#admin-table tr.person', { hasText: 'Mia' });
+  check('overview: starter sentences are counted per person', /[1-9]\d* von 50/.test(await miaRow.locator('.meter').textContent()), await miaRow.locator('.meter').textContent());
+  check('overview: the totals are shown', /3\s*Personen dabei/.test(await f.page.textContent('#adm-stats')), await f.page.textContent('#adm-stats'));
+  await shot(f.page, '09b-overview');
+  await miaRow.locator('.who-btn').click();
+  await f.page.waitForSelector('#adm-one:not([hidden])');
+  check('overview: one person with their lines', await until(async () => (await f.page.textContent('#adm-name')) === 'Mia' && (await f.page.locator('#adm-lines li').count()) > 0),
+    `${await f.page.textContent('#adm-name')} / ${await f.page.locator('#adm-lines li').count()}`);
+  check('overview: the lines are drawn', await until(() => f.page.evaluate(() => {
+    const c = document.querySelector('#adm-lines canvas');
+    if (!c || !c.width) return false;
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    for (let i = 3; i < d.length; i += 4) if (d[i]) return true;
+    return false;
+  })));
+  check('overview: facts about the person', (await f.page.textContent('#adm-facts')).includes('Startsätze'));
+  await shot(f.page, '09c-overview-person');
+  await f.page.click('#adm-back');
+  check('overview: back to everyone', await until(() => f.page.isVisible('#admin-table')));
   await f.ctx.close();
 
-  // ===== Hugging Face without the invitation, and a cancelled sign-in =====
-  hub.state.login = 'lena';
-  const l = await open();
-  await l.page.click('#start-hf');
-  await l.page.waitForSelector('#v-onboard:not([hidden])');
-  await l.page.fill('#ob-name', 'Lena');
-  await l.page.check('#ob-consent');
-  await l.page.click('#onboard-form button[type="submit"]');
-  check('no invitation: asked for the link, nothing is created', await until(async () => (await l.page.textContent('#ob-err')).includes('Einladungslink'))
-    && (await pgx.db.query("SELECT writer_id FROM users WHERE username = 'lena'"))[0].writer_id === null);
-  await l.page.goto(`${app.url}/?einladung=${INVITE}`);
-  await l.page.waitForSelector('#v-onboard:not([hidden])');
-  await l.page.fill('#ob-name', 'Lena');
-  await l.page.check('#ob-consent');
-  await l.page.click('#onboard-form button[type="submit"]');
-  check('with the link the same account gets in', await l.page.waitForSelector('#cap[data-state="write"]').then(() => true, () => false));
-  await l.ctx.close();
-
+  // ===== A cancelled sign-in =====
   hub.state.login = null;
   const c = await open();
   await c.page.click('#start-hf');
@@ -334,12 +338,15 @@ try {
   await c.ctx.close();
 
   // ===== Small screens and the dark scheme =====
-  const ph = await open({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true }, `/?einladung=${INVITE}`);
+  hub.state.login = 'tom';
+  const ph = await open({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true });
   await ph.page.waitForSelector('#v-start:not([hidden])');
   const wide = (pg) => pg.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
   check('phone: start screen fits the width', !(await wide(ph.page)));
+  await ph.page.waitForTimeout(3000);
   await shot(ph.page, '10-phone-start');
-  await ph.page.click('#start-invite');
+  await ph.page.click('#start-hf');
+  await ph.page.waitForSelector('#v-onboard:not([hidden])');
   await ph.page.fill('#ob-name', 'Tom');
   await ph.page.check('#ob-consent');
   await shot(ph.page, '11-phone-onboard');
@@ -356,10 +363,13 @@ try {
   await shot(ph.page, '13-phone-account');
   await ph.ctx.close();
 
-  const d = await open({ colorScheme: 'dark' }, `/?einladung=${INVITE}`);
+  hub.state.login = 'nora';
+  const d = await open({ colorScheme: 'dark' });
   await d.page.waitForSelector('#v-start:not([hidden])');
+  await d.page.waitForTimeout(6500);
   await shot(d.page, '14-dark-start');
-  await d.page.click('#start-invite');
+  await d.page.click('#start-hf');
+  await d.page.waitForSelector('#v-onboard:not([hidden])');
   await d.page.fill('#ob-name', 'Nora');
   await d.page.check('#ob-consent');
   await d.page.click('#onboard-form button[type="submit"]');

@@ -7,6 +7,7 @@ import { normalize as normalizeDisplay } from '../hw/js/capture/ink.js';
 import { api } from './api.js';
 import { createOutbox } from './outbox.js';
 import { installFeel } from './feel.js';
+import { drawDoor } from './door.js';
 
 export const VERSION = '0.1.0';
 const CFG = Object.freeze({ appName: 'handwriting-web', version: VERSION, goalBlocks: 5 });
@@ -28,14 +29,8 @@ function toast(text, ms = 3200) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { t.hidden = true; }, ms);
 }
-const ls = {
-  get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } },
-  set(k, v) { try { localStorage.setItem(k, v); } catch (_) { /* private mode */ } },
-  del(k) { try { localStorage.removeItem(k); } catch (_) { /* private mode */ } },
-};
 const zeilen = (n) => `${n} ${n === 1 ? 'Zeile' : 'Zeilen'}`;
 const showErr = (el, text) => { el.textContent = text || ''; el.hidden = !text; };
-const prettyCode = (c) => c.replace(/(.{4})(?=.)/g, '$1-');
 const busy = (btn, fn) => async (ev) => {
   if (ev) ev.preventDefault();
   if (btn.disabled) return;
@@ -45,10 +40,10 @@ const busy = (btn, fn) => async (ev) => {
 
 // ---------- routing ----------
 
-const ROUTES = ['erfassen', 'zeilen', 'konto'];
-const VIEWS = { boot: 'v-boot', start: 'v-start', onboard: 'v-onboard', erfassen: 'v-erfassen', zeilen: 'v-zeilen', konto: 'v-konto' };
+const ROUTES = ['erfassen', 'zeilen', 'konto', 'uebersicht'];
+const VIEWS = { boot: 'v-boot', start: 'v-start', onboard: 'v-onboard', erfassen: 'v-erfassen', zeilen: 'v-zeilen', konto: 'v-konto', uebersicht: 'v-uebersicht' };
 
-function show(route) {
+function show(route, arg) {
   if (app.route === 'erfassen' && route !== 'erfassen' && app.capture) app.capture.hide();
   app.route = route;
   // The start screens share the look of "start" (no top bar).
@@ -60,6 +55,8 @@ function show(route) {
   if (route === 'erfassen') { app.capture.show(); fixNoCaps(); }
   if (route === 'zeilen') renderLines(true);
   if (route === 'konto') renderAccount();
+  if (route === 'uebersicht') renderAdmin(arg);
+  $('tab-admin').hidden = !(app.user && app.user.is_admin);
   if (route !== 'erfassen') window.scrollTo(0, 0);
 }
 
@@ -67,8 +64,9 @@ function route() {
   if (!app.user) return show('start');
   if (!app.user.onboarded) return show('onboard');
   if (!app.capture) return show('boot');
-  const r = location.hash.replace(/^#\//, '');
-  return show(ROUTES.includes(r) ? r : 'erfassen');
+  const [r, arg] = location.hash.replace(/^#\//, '').split('/');
+  if (r === 'uebersicht' && !app.user.is_admin) return show('erfassen');
+  return show(ROUTES.includes(r) ? r : 'erfassen', arg);
 }
 
 /** The copied capture view names Chrome when a browser is too old; on an iPad that is the wrong advice. */
@@ -82,30 +80,9 @@ function fixNoCaps() {
 
 function renderStart(message) {
   const c = app.config || {};
-  const invite = ls.get('hw.invite');
-  $('start-invite').hidden = !(c.code && invite);
   $('start-hf').hidden = !c.hf;
-  $('start-hf').className = c.code && invite ? 'btn' : 'btn primary';
-  $('code-form').hidden = !c.code;
-  $('code-label').textContent = invite ? 'Du warst schon mal hier?' : 'Du hast einen Code?';
-  $('code-input').placeholder = invite ? 'Dein persönlicher Code' : 'Einladungscode oder persönlicher Code';
-  showErr($('start-err'), message || (!c.hf && !c.code ? 'Die Anmeldung ist noch nicht eingerichtet.' : ''));
-}
-
-const CODE_ERRORS = {
-  wrong_code: 'Dieser Code stimmt nicht.', too_many: 'Zu viele Versuche. Bitte warte ein paar Minuten.',
-  network: 'Keine Verbindung. Bitte versuch es gleich noch einmal.',
-};
-
-async function signInWithCode(code) {
-  const r = await api('POST', '/api/auth/code', { code });
-  if (!r.ok) { showErr($('start-err'), CODE_ERRORS[r.error] || 'Das hat nicht geklappt. Bitte versuch es noch einmal.'); return; }
-  showErr($('start-err'), '');
-  const me = await loadMe();
-  if (!me) return;
-  // Every device that came in with a code knows it, so the account page can show it.
-  ls.set(`hw.code.${me.key}`, r.data.personal_code || code.toLowerCase().replace(/[^a-z0-9]/g, ''));
-  await afterSignIn();
+  $('start-note').hidden = !c.hf;
+  showErr($('start-err'), message || (!c.hf ? 'Die Anmeldung ist noch nicht eingerichtet.' : ''));
 }
 
 async function loadMe() {
@@ -129,10 +106,9 @@ async function submitOnboard() {
   const name = $('ob-name').value.trim();
   if (!name) { showErr($('ob-err'), 'Bitte gib deinen Vornamen ein.'); $('ob-name').focus(); return; }
   if (!$('ob-consent').checked) { showErr($('ob-err'), 'Bitte setz das Häkchen, sonst darf nichts gespeichert werden.'); return; }
-  const r = await api('POST', '/api/onboard', { first_name: name, consent: true, invite: ls.get('hw.invite') || undefined });
+  const r = await api('POST', '/api/onboard', { first_name: name, consent: true });
   if (!r.ok) {
-    showErr($('ob-err'), r.error === 'invite' ? 'Dafür brauchst du den Einladungslink. Frag nach dem Link und öffne ihn hier.'
-      : r.error === 'network' ? 'Keine Verbindung. Bitte versuch es gleich noch einmal.' : 'Das hat nicht geklappt. Bitte versuch es noch einmal.');
+    showErr($('ob-err'), r.error === 'network' ? 'Keine Verbindung. Bitte versuch es gleich noch einmal.' : 'Das hat nicht geklappt. Bitte versuch es noch einmal.');
     return;
   }
   app.user = r.data.user;
@@ -258,15 +234,14 @@ function drawPreview(canvas, record) {
   }
 }
 
+/** Row element -> how to get its recording. Previews load when a row comes near the screen. */
+const previews = new WeakMap();
 const seen = new IntersectionObserver((entries) => {
   for (const en of entries) {
     if (!en.isIntersecting) continue;
     seen.unobserve(en.target);
-    const item = lines.items.find((x) => x.id === en.target.dataset.id);
-    if (!item) continue;
-    (item.record ? Promise.resolve({ ok: true, data: item.record }) : api('GET', `/api/lines/${item.id}`)).then((r) => {
-      if (r.ok && en.target.isConnected) drawPreview(en.target.querySelector('canvas'), r.data);
-    });
+    const load = previews.get(en.target);
+    if (load) load().then((record) => { if (record && en.target.isConnected) drawPreview(en.target.querySelector('canvas'), record); });
   }
 }, { rootMargin: '200px' });
 
@@ -291,6 +266,7 @@ function lineItem(item) {
   });
   const body = document.createElement('div'); body.className = 'line-body'; body.append(text, meta);
   li.append(ink, body, del);
+  previews.set(li, () => (item.record ? Promise.resolve(item.record) : api('GET', `/api/lines/${item.id}`).then((r) => (r.ok ? r.data : null))));
   seen.observe(li);
   return li;
 }
@@ -363,7 +339,7 @@ function renderSafe() {
 function renderAccount() {
   const u = app.user;
   $('name-input').value = u.first_name || '';
-  $('signin-how').textContent = u.provider === 'hf' ? `Angemeldet mit Hugging Face als ${u.username}.` : 'Angemeldet mit einem Code.';
+  $('signin-how').textContent = u.username ? `Angemeldet mit Hugging Face als ${u.username}.` : '';
   renderSafe();
   api('GET', '/api/progress').then((r) => { if (r.ok) { app.serverLines = r.data.lines; if (app.route === 'konto') renderSafe(); } });
 
@@ -383,14 +359,6 @@ function renderAccount() {
     }
   }
 
-  const code = u.provider === 'code' ? ls.get(`hw.code.${u.key}`) : null;
-  $('g-code-box').hidden = u.provider !== 'code';
-  $('code-show').hidden = !code;
-  if (code) $('code-show').textContent = prettyCode(code);
-  $('code-text').textContent = code ? 'Mit diesem persönlichen Code kommst du auf jedem Gerät wieder an deine Zeilen. Schreib ihn dir auf.'
-    : 'Mit einem persönlichen Code kommst du auf jedem Gerät wieder an deine Zeilen.';
-  $('code-new').textContent = code ? 'Neuen Code erzeugen' : 'Code anzeigen';
-
   $('set-finger').checked = !!app.settings.allowFinger;
   // The prediction switch shows what is in effect: the automatic choice until someone decides.
   const feel = app.feel ? app.feel.info() : { canPredict: false, mode: 'off', lowLatency: false };
@@ -402,30 +370,134 @@ function renderAccount() {
   $('version').textContent = `Version ${VERSION}`;
   $('delete-box').hidden = true;
   $('g-admin-box').hidden = !u.is_admin;
-  if (u.is_admin) renderAdmin();
 }
 
-async function renderAdmin() {
-  const r = await api('GET', '/api/admin/overview');
-  if (!r.ok) { $('admin-sum').textContent = 'Die Übersicht konnte nicht geladen werden.'; return; }
-  const d = r.data;
+// ---------- overview: everyone who takes part (only for the person who collects) ----------
+
+const adm = { data: null, key: null, lines: [], loading: false };
+const day = (iso) => new Date(iso).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric', year: 'numeric' });
+function ago(iso) {
+  const min = Math.round((Date.now() - Date.parse(iso)) / 60000);
+  if (min < 2) return 'gerade eben';
+  if (min < 60) return `vor ${min} Minuten`;
+  if (min < 36 * 60) return `vor ${Math.round(min / 60)} Std.`;
+  const d = Math.round(min / 1440);
+  return d < 14 ? `vor ${d} Tagen` : day(iso);
+}
+const node = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+const nameOf = (w) => w.first_name || '(noch ohne Namen)';
+const signInOf = (w) => (w.username ? `Hugging Face: ${w.username}` : 'ohne Hugging Face');
+
+/** The starter sentences are the first block of the prompt set; the server counts them per person. */
+function starterIds() {
+  const all = app.prompts ? app.prompts.prompts : [];
+  return all.length ? all.filter((p) => p.block === all[0].block).map((p) => p.id) : [];
+}
+
+async function loadOverview() {
+  const r = await api('GET', `/api/admin/overview?starter=${starterIds().join(',')}`);
+  if (r.ok) adm.data = r.data;
+  return r.ok;
+}
+
+function meter(done, total) {
+  const m = node('div', `meter${total && done >= total ? ' full' : ''}`);
+  const bar = node('i'); const fill = node('b');
+  fill.style.width = `${total ? Math.min(100, Math.round(100 * done / total)) : 0}%`;
+  bar.append(fill);
+  m.append(bar, node('span', '', total ? `${done} von ${total}` : String(done)));
+  return m;
+}
+
+async function renderAdmin(key) {
+  adm.key = key || null;
+  $('adm-all').hidden = !!key; $('adm-one').hidden = !key;
+  if (key) return renderPerson(key, false);
+  if (!(await loadOverview())) { $('admin-sum').textContent = 'Die Übersicht konnte nicht geladen werden.'; return; }
+  if (app.route !== 'uebersicht' || adm.key) return;
+  const d = adm.data;
   const total = d.writers.reduce((n, w) => n + w.lines, 0);
-  $('admin-sum').textContent = `${d.writers.length} Schreibende, ${zeilen(total)}.`
-    + (d.dataset_connected ? (d.pending ? ` ${d.pending} warten auf den Abgleich mit ${d.dataset}.` : ` Alles liegt in ${d.dataset}.`)
-      : ' Der Datensatz ist noch nicht verbunden: Die Zeilen liegen sicher in der Datenbank.');
+  const stats = $('adm-stats');
+  stats.textContent = '';
+  for (const [n, label] of [
+    [d.writers.length, d.writers.length === 1 ? 'Person dabei' : 'Personen dabei'],
+    [total, total === 1 ? 'Zeile insgesamt' : 'Zeilen insgesamt'],
+    [d.writers.reduce((s, w) => s + w.today, 0), 'in den letzten 24 Stunden'],
+    [d.writers.filter((w) => d.starter_total && w.starter >= d.starter_total).length, `mit allen ${d.starter_total} Startsätzen`],
+  ]) { const box = node('div'); box.append(node('strong', '', String(n)), node('span', '', label)); stats.append(box); }
+
+  $('admin-sum').textContent = !d.dataset_connected ? 'Der Datensatz ist noch nicht verbunden. Die Zeilen liegen sicher in der Datenbank.'
+    : d.pending ? `${zeilen(d.pending)} ${d.pending === 1 ? 'wartet' : 'warten'} auf den Abgleich mit ${d.dataset}.` : `Alle Zeilen liegen in ${d.dataset}.`;
   $('admin-sync').hidden = !(d.dataset_connected && d.pending);
+  $('adm-empty').hidden = total > 0;
+
   const table = $('admin-table');
   table.textContent = '';
-  const row = (cells, tag = 'td') => {
-    const tr = document.createElement('tr');
-    for (const c of cells) { const el = document.createElement(tag); el.textContent = c; tr.append(el); }
-    return tr;
-  };
-  table.append(row(['Vorname', 'Ordner', 'Anmeldung', 'Zeilen', 'im Datensatz', 'zuletzt'], 'th'));
+  const head = node('tr');
+  for (const [text, cls] of [['Person', ''], ['Startsätze', ''], ['Zeilen', 'num'], ['Letzte 24 Std.', 'num'], ['Im Datensatz', 'num'], ['Dabei seit', ''], ['Zuletzt geschrieben', '']]) head.append(node('th', cls, text));
+  table.append(head);
   for (const w of d.writers) {
-    table.append(row([w.first_name || '(noch ohne Namen)', w.writer_id || '', w.provider === 'hf' ? `HF: ${w.username}` : 'Code',
-      String(w.lines), String(w.in_dataset) + (w.sync_error ? ` (${w.sync_error})` : ''), w.last_line ? when(w.last_line) : '']));
+    const tr = node('tr', 'person');
+    const who = node('td', 'who-cell');
+    const btn = node('button', 'who-btn'); btn.type = 'button';
+    btn.append(node('strong', '', nameOf(w)), node('span', '', signInOf(w) + (w.is_admin ? ', Admin' : '') + (w.consent_at ? '' : ', noch nicht gestartet')));
+    who.append(btn);
+    const prog = node('td'); prog.append(meter(w.starter, d.starter_total));
+    const inSet = node('td', `num${w.sync_error ? ' warn' : ''}`, String(w.in_dataset));
+    if (w.sync_error) inSet.title = `Abgleich: ${w.sync_error}`;
+    tr.append(who, prog, node('td', 'num', String(w.lines)), node('td', 'num', String(w.today)), inSet,
+      node('td', '', day(w.created_at)), node('td', '', w.last_line ? ago(w.last_line) : 'noch nichts'));
+    tr.addEventListener('click', () => { location.hash = `#/uebersicht/${w.key}`; });
+    table.append(tr);
   }
+}
+
+/** One person: the facts from the overview and their lines, newest first. */
+async function renderPerson(key, more) {
+  if (adm.loading) return;
+  adm.loading = true;
+  try {
+    const list = $('adm-lines');
+    if (!more) {
+      list.textContent = ''; adm.lines = [];
+      $('adm-name').textContent = '\u00a0'; $('adm-sub').textContent = '\u00a0'; $('adm-facts').textContent = ''; $('adm-more').hidden = true;
+      if (!adm.data) await loadOverview();
+    }
+    const last = adm.lines[adm.lines.length - 1];
+    const r = await api('GET', `/api/admin/writers/${encodeURIComponent(key)}/lines?limit=40${more && last ? `&before=${encodeURIComponent(last.received_at)}` : ''}`);
+    if (adm.key !== key) return;
+    if (!r.ok) { $('adm-sub').textContent = r.status === 404 ? 'Diese Person gibt es nicht (mehr).' : 'Die Zeilen konnten nicht geladen werden.'; return; }
+    const w = r.data.writer;
+    const o = (adm.data && adm.data.writers.find((x) => x.key === key)) || null;
+    $('adm-name').textContent = nameOf(w);
+    $('adm-sub').textContent = `${w.username ? `Angemeldet mit Hugging Face als ${w.username}, dabei` : 'Dabei'} seit ${day(w.created_at)}.`;
+    if (!more && o) {
+      const facts = $('adm-facts');
+      for (const [k, v] of [
+        ['Startsätze', adm.data.starter_total ? `${o.starter} von ${adm.data.starter_total}` : String(o.starter)],
+        ['Zeilen', `${o.lines} (${o.prompts} verschiedene Vorlagen)`],
+        ['In den letzten 24 Stunden', String(o.today)],
+        ['Im Datensatz', o.sync_error ? `${o.in_dataset} (Abgleich: ${o.sync_error})` : String(o.in_dataset)],
+        ['Ordner im Datensatz', w.writer_id || 'noch keiner'],
+        ['Erste Zeile', o.first_line ? when(o.first_line) : 'noch keine'],
+        ['Letzte Zeile', o.last_line ? when(o.last_line) : 'noch keine'],
+      ]) facts.append(node('dt', '', k), node('dd', '', v));
+    }
+    for (const l of r.data.lines) {
+      adm.lines.push(l);
+      const li = node('li', 'line');
+      const ink = node('div', 'line-ink'); ink.append(document.createElement('canvas'));
+      const body = node('div', 'line-body');
+      body.append(node('p', 'line-text', l.text),
+        node('p', 'line-meta', `${when(l.written_at || l.received_at)}, ${l.n_strokes} Striche, ${l.n_points} Punkte${l.in_dataset ? '' : ', noch nicht im Datensatz'}`));
+      li.append(ink, body);
+      previews.set(li, () => api('GET', `/api/admin/lines/${l.id}`).then((x) => (x.ok ? x.data : null)));
+      seen.observe(li);
+      list.append(li);
+    }
+    if (!adm.lines.length) $('adm-sub').textContent += ' Noch keine Zeilen.';
+    $('adm-more').hidden = !r.data.more;
+  } finally { adm.loading = false; }
 }
 
 async function adminSync() {
@@ -438,7 +510,7 @@ async function adminSync() {
     if (r.data.pending >= before && r.data.errors.length) { toast(`Der Datensatz nimmt gerade nichts an (${r.data.errors.join(', ')}).`, 6000); break; }
     before = r.data.pending;
   }
-  renderAdmin();
+  if (app.route === 'uebersicht' && !adm.key) renderAdmin();
 }
 
 async function signOut() {
@@ -455,7 +527,6 @@ async function signOut() {
 }
 
 function leave() {
-  if (app.user) ls.del(`hw.code.${app.user.key}`);
   app.user = null; app.serverLines = null; signOut.warned = false;
   store.kvSet('me', null).catch(() => {});
   if (app.capture) app.capture.hide();
@@ -471,13 +542,6 @@ function wire() {
   window.addEventListener('hashchange', route);
   outbox.onChange(renderWaiting);
   outbox.install();
-
-  $('start-invite').addEventListener('click', busy($('start-invite'), () => signInWithCode(ls.get('hw.invite') || '')));
-  const codeBtn = $('code-form').querySelector('button');
-  $('code-form').addEventListener('submit', busy(codeBtn, async () => {
-    const v = $('code-input').value.trim();
-    if (v) await signInWithCode(v); else $('code-input').focus();
-  }));
 
   const obBtn = $('onboard-form').querySelector('button[type="submit"]');
   $('onboard-form').addEventListener('submit', busy(obBtn, submitOnboard));
@@ -497,12 +561,6 @@ function wire() {
     toast('Gespeichert.');
   }));
   $('safe-retry').addEventListener('click', () => outbox.flush());
-  $('code-new').addEventListener('click', busy($('code-new'), async () => {
-    const r = await api('POST', '/api/me/code', {});
-    if (!r.ok) { toast('Das hat nicht geklappt.'); return; }
-    ls.set(`hw.code.${app.user.key}`, r.data.personal_code);
-    renderAccount();
-  }));
   $('set-finger').addEventListener('change', async (e) => {
     app.settings.allowFinger = e.target.checked;
     await store.kvSet('settings', app.settings);
@@ -514,6 +572,9 @@ function wire() {
   });
   $('pen-test').addEventListener('click', async () => { (await import('./pentest.js')).openPenTest(); });
   $('admin-sync').addEventListener('click', busy($('admin-sync'), adminSync));
+  $('admin-reload').addEventListener('click', busy($('admin-reload'), () => renderAdmin()));
+  $('adm-back').addEventListener('click', () => { location.hash = '#/uebersicht'; });
+  $('adm-more').addEventListener('click', () => renderPerson(adm.key, true));
   $('signout').addEventListener('click', busy($('signout'), signOut));
   $('delete-all').addEventListener('click', () => { $('delete-box').hidden = false; $('delete-yes').focus(); });
   $('delete-no').addEventListener('click', () => { $('delete-box').hidden = true; });
@@ -528,10 +589,10 @@ function wire() {
 }
 
 async function boot() {
+  drawDoor($('door-ink'));
   wire();
-  // An invitation link (?einladung=CODE) is remembered on this device; the address is cleaned up.
+  // The sign-in comes back with ?anmeldung=...; the address is cleaned up (old invitation links too).
   const q = new URLSearchParams(location.search);
-  if (q.get('einladung')) ls.set('hw.invite', q.get('einladung'));
   const signIn = q.get('anmeldung');
   if (q.has('einladung') || q.has('anmeldung')) history.replaceState(null, '', location.pathname + location.hash);
 
@@ -542,7 +603,7 @@ async function boot() {
   } else {
     // No connection: someone who was signed in on this device keeps writing; the lines wait here.
     const cached = await store.kvGet('me', null).catch(() => null);
-    if (me.error === 'network' && cached && cached.onboarded) { app.user = cached; app.config = { hf: false, code: false }; } else {
+    if (me.error === 'network' && cached && cached.onboarded) { app.user = cached; app.config = { hf: false }; } else {
       $('boot-text').textContent = me.error === 'network' ? 'Keine Verbindung. Bitte lade die Seite neu, sobald du online bist.'
         : 'Die App ist gerade nicht erreichbar. Bitte versuch es später noch einmal.';
       return;
