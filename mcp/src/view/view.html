@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Handschrift</title>
+<style>
+:root {
+  --bg: var(--color-background-primary, transparent);
+  --fg: var(--color-text-primary, #1d1d1b);
+  --muted: var(--color-text-secondary, #6b6b66);
+  --line: var(--color-border-primary, rgba(0, 0, 0, 0.12));
+  --accent: var(--color-text-info, #2a5bd7);
+  --danger: var(--color-text-danger, #b42318);
+  --paper-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+  --radius: var(--border-radius-md, 8px);
+  color-scheme: light dark;
+}
+:root.dark {
+  --fg: var(--color-text-primary, #ecebe6);
+  --muted: var(--color-text-secondary, #a3a29c);
+  --line: var(--color-border-primary, rgba(255, 255, 255, 0.16));
+  --accent: var(--color-text-info, #8fb0ff);
+  --danger: var(--color-text-danger, #ff8a80);
+  --paper-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; color: var(--fg); font: 14px/1.45 var(--font-sans, system-ui, -apple-system, "Segoe UI", sans-serif); }
+main { padding: calc(12px + var(--safe-top, 0px)) calc(12px + var(--safe-right, 0px)) calc(12px + var(--safe-bottom, 0px)) calc(12px + var(--safe-left, 0px)); max-width: 760px; margin: 0 auto; }
+header { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; min-height: 20px; }
+h1 { font-size: 15px; font-weight: 600; margin: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meta { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.stage { position: relative; }
+.page { position: relative; width: 100%; max-width: var(--page-max, none); margin: 0 auto; aspect-ratio: 210 / 297; border-radius: 3px; box-shadow: var(--paper-shadow); overflow: hidden; background: #fdfdfb; cursor: zoom-in; }
+.page svg { display: block; width: 100%; height: 100%; }
+.skeleton { background: linear-gradient(100deg, rgba(127,127,127,0.10) 30%, rgba(127,127,127,0.20) 50%, rgba(127,127,127,0.10) 70%); background-size: 300% 100%; animation: shimmer 1.6s linear infinite; cursor: default; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
+.preview { position: absolute; inset: 8% 9%; color: var(--muted); font-size: 12px; white-space: pre-wrap; overflow: hidden; mask-image: linear-gradient(#000 70%, transparent); }
+.progress { height: 4px; border-radius: 2px; background: var(--line); margin: 10px 0 4px; overflow: hidden; }
+.progress > div { height: 100%; width: 0; background: var(--accent); transition: width 0.4s; }
+.status { color: var(--muted); font-size: 12.5px; min-height: 18px; }
+.error { color: var(--danger); }
+nav, .actions { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+nav { justify-content: center; }
+.actions { justify-content: flex-end; }
+button { font: inherit; color: var(--fg); background: transparent; border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 14px; min-height: 44px; min-width: 44px; cursor: pointer; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+:root.dark button.primary { color: #111; }
+button:disabled { opacity: 0.45; cursor: default; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.link { color: var(--muted); font-size: 12px; word-break: break-all; margin-top: 6px; }
+[hidden] { display: none !important; }
+:root.fullscreen main { max-width: none; }
+:root.fullscreen .page { max-width: min(100%, calc((100vh - 120px) * 210 / 297)); margin: 0 auto; cursor: zoom-out; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1 id="title">Handschrift</h1><span class="meta" id="meta"></span></header>
+  <div class="stage">
+    <div class="page skeleton" id="page" role="img" aria-label="Seite wird geschrieben"><div class="preview" id="preview"></div></div>
+  </div>
+  <div class="progress" id="bar" hidden><div></div></div>
+  <div class="status" id="status" aria-live="polite">Wird vorbereitet …</div>
+  <nav id="nav" hidden>
+    <button id="prev" aria-label="Vorherige Seite">‹</button>
+    <span class="meta" id="pageno"></span>
+    <button id="next" aria-label="Nächste Seite">›</button>
+  </nav>
+  <div class="actions" id="actions" hidden>
+    <button id="again">Nochmal</button>
+    <button id="download" class="primary">PDF herunterladen</button>
+  </div>
+  <div class="link" id="link" hidden></div>
+</main>
+<script>
+/*BRIDGE*/
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var bridge = createBridge(function (msg) { window.parent.postMessage(msg, '*'); }, { name: 'handschrift-ansicht', version: '1.0.0' });
+  window.addEventListener('message', function (e) { if (e.source === window.parent) bridge.receive(e.data); });
+
+  var doc = null;          // { document_id, link, titel, seiten }
+  var page = 1;
+  var pages = {};          // page number -> SVG text
+  var pollTimer = null;
+  var stopped = false;
+  var busy = false;
+
+  function setStatus(text, isError) {
+    $('status').textContent = text || '';
+    $('status').className = 'status' + (isError ? ' error' : '');
+  }
+  function setProgress(done, total) {
+    $('bar').hidden = !total;
+    if (total) $('bar').firstElementChild.style.width = Math.round(100 * Math.min(done, total) / total) + '%';
+  }
+  function skeleton(on) {
+    $('page').className = 'page' + (on ? ' skeleton' : '');
+    if (on) { $('page').innerHTML = '<div class="preview" id="preview"></div>'; }
+  }
+  function textOf(result) {
+    var c = result && result.content;
+    if (!c || !c.length) return '';
+    return c.filter(function (b) { return b.type === 'text'; }).map(function (b) { return b.text; }).join('\n');
+  }
+
+  // ---- theme and size
+  function applyContext(ctx) {
+    if (!ctx) return;
+    var root = document.documentElement;
+    if (ctx.theme) root.classList.toggle('dark', ctx.theme === 'dark');
+    var vars = ctx.styles && ctx.styles.variables;
+    if (vars) Object.keys(vars).forEach(function (k) { if (/^--[\w-]+$/.test(k) && vars[k]) root.style.setProperty(k, vars[k]); });
+    if (ctx.displayMode) root.classList.toggle('fullscreen', ctx.displayMode === 'fullscreen');
+    var inset = ctx.safeAreaInsets;
+    if (inset) ['top', 'right', 'bottom', 'left'].forEach(function (k) { if (typeof inset[k] === 'number') root.style.setProperty('--safe-' + k, inset[k] + 'px'); });
+    // inline: the whole card (page, status, buttons) fits the host's maximum height
+    var dim = ctx.containerDimensions;
+    var maxH = dim && (dim.maxHeight || dim.height);
+    if (typeof maxH === 'number' && maxH > 200) root.style.setProperty('--page-max', Math.floor((maxH - 170) * 210 / 297) + 'px');
+  }
+  var lastSize = '';
+  function reportSize() {
+    var el = document.documentElement;
+    var size = { width: Math.ceil(el.scrollWidth), height: Math.ceil(document.body.scrollHeight) };
+    var key = size.width + 'x' + size.height;
+    if (key !== lastSize) { lastSize = key; bridge.notify('ui/notifications/size-changed', size); }
+  }
+  if (window.ResizeObserver) new ResizeObserver(reportSize).observe(document.body);
+
+  // ---- what the call is about
+  function preview(args) {
+    if (!args || typeof args.text !== 'string') return;
+    var t = args.text;
+    var m = /^\s*#\s+(.+)$/m.exec(t);
+    if (m && !doc) $('title').textContent = m[1].replace(/\{[^}]*\}/g, ' ').replace(/[#*=~_\[\]]/g, '').trim().slice(0, 80) || 'Handschrift';
+    var p = $('preview');
+    if (p) p.textContent = t.slice(0, 900);
+  }
+
+  function show(result) {
+    stopPolling();
+    if (!result || result.isError) {
+      skeleton(false);
+      $('page').hidden = true;
+      setProgress(0, 0);
+      setStatus(textOf(result) || 'Das hat nicht geklappt.', true);
+      return;
+    }
+    var s = result.structuredContent || {};
+    if (!s.document_id) { setStatus(textOf(result)); return; }
+    doc = { document_id: s.document_id, link: s.link, titel: s.titel, seiten: s.seiten };
+    pages = {}; page = 1;
+    $('page').hidden = false;
+    $('title').textContent = s.titel || 'Handschrift';
+    $('link').textContent = s.link || ''; $('link').hidden = !s.link;
+    if (s.status === 'fertig') done(s);
+    else { setStatus('Schreibt … ' + (s.stuecke ? '0 von ' + s.stuecke + ' Stücken' : '')); setProgress(0, s.stuecke); poll(); }
+  }
+
+  function done(s) {
+    doc.seiten = s.seiten;
+    setProgress(0, 0);
+    $('meta').textContent = s.seiten + (s.seiten === 1 ? ' Seite' : ' Seiten');
+    setStatus('');
+    $('actions').hidden = false;
+    showPage(1);
+  }
+
+  // ---- polling while it is written
+  function stopPolling() { if (pollTimer) clearTimeout(pollTimer); pollTimer = null; }
+  function poll() {
+    stopPolling();
+    if (stopped || !doc) return;
+    pollTimer = setTimeout(function () {
+      if (document.hidden) { poll(); return; }
+      bridge.callTool('handschrift_status', { document_id: doc.document_id }).then(function (r) {
+        if (stopped) return;
+        if (r.isError) { skeleton(false); setStatus(textOf(r) || 'Dieses Dokument gibt es nicht mehr.', true); return; }
+        var s = r.structuredContent || {};
+        if (s.status === 'fertig') { done(s); return; }
+        if (s.status === 'fehler') { skeleton(false); $('page').hidden = true; setProgress(0, 0); setStatus(s.fehler || 'Das Schreiben ist fehlgeschlagen.', true); return; }
+        setProgress(s.fertige_stuecke, s.stuecke);
+        setStatus(s.status === 'wartet' ? 'Wartet auf die Texte davor (Platz ' + s.platz + ') …'
+          : s.phase === 'layout' ? 'Setzt die Seiten …' : 'Schreibt … ' + s.fertige_stuecke + ' von ' + s.stuecke + ' Stücken');
+        poll();
+      }, function () { poll(); });
+    }, 1200);
+  }
+
+  // ---- pages
+  function showPage(n) {
+    if (!doc || !doc.seiten) return;
+    page = Math.min(Math.max(1, n), doc.seiten);
+    $('nav').hidden = doc.seiten < 2;
+    $('pageno').textContent = 'Seite ' + page + ' von ' + doc.seiten;
+    $('prev').disabled = page <= 1;
+    $('next').disabled = page >= doc.seiten;
+    if (pages[page]) { draw(pages[page]); return; }
+    skeleton(true);
+    var wanted = page, id = doc.document_id, parts = [];
+    (function part(i) {
+      bridge.callTool('handschrift_ansicht_seite', { document_id: id, seite: wanted, teil: i }).then(function (r) {
+        if (r.isError || !r.structuredContent) throw new Error(textOf(r));
+        parts.push(r.structuredContent.svg);
+        if (i + 1 < r.structuredContent.teile) return part(i + 1);
+        pages[wanted] = parts.join('');
+        if (doc && doc.document_id === id && page === wanted) draw(pages[wanted]);
+      }).catch(function (e) {
+        if (page !== wanted) return;
+        skeleton(false);
+        setStatus((e && e.message) || 'Die Seite lässt sich nicht anzeigen; das PDF unter dem Link ist vollständig.', true);
+      });
+    })(0);
+  }
+  function draw(svgText) {
+    var parsed = new DOMParser().parseFromString(svgText, 'image/svg+xml');
+    var svg = parsed.documentElement;
+    if (!svg || svg.nodeName !== 'svg') { setStatus('Die Seite lässt sich nicht anzeigen.', true); return; }
+    skeleton(false);
+    var box = $('page');
+    box.textContent = '';
+    box.appendChild(document.importNode(svg, true));
+    box.setAttribute('aria-label', 'Seite ' + page + ' von ' + doc.seiten);
+  }
+
+  $('prev').onclick = function () { showPage(page - 1); };
+  $('next').onclick = function () { showPage(page + 1); };
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowLeft') showPage(page - 1);
+    if (e.key === 'ArrowRight') showPage(page + 1);
+  });
+  $('page').onclick = function () {
+    var ctx = bridge.host && bridge.host.hostContext;
+    var modes = (ctx && ctx.availableDisplayModes) || [];
+    if (!doc || !doc.seiten || modes.indexOf('fullscreen') < 0) return;
+    var full = document.documentElement.classList.contains('fullscreen');
+    bridge.request('ui/request-display-mode', { mode: full ? 'inline' : 'fullscreen' }).then(function (r) {
+      document.documentElement.classList.toggle('fullscreen', r && r.mode === 'fullscreen');
+    }, function () {});
+  };
+
+  // ---- the two actions
+  function openLink() {
+    if (bridge.can('openLinks')) return bridge.request('ui/open-link', { url: doc.link });
+    if (window.openai && window.openai.openExternal) return Promise.resolve(window.openai.openExternal({ href: doc.link }));
+    $('link').hidden = false;
+    setStatus('Das PDF liegt unter dem Link unten.');
+    return Promise.resolve();
+  }
+  $('download').onclick = function () {
+    if (!doc || busy) return;
+    busy = true; $('download').disabled = true;
+    var restore = function () { busy = false; $('download').disabled = false; };
+    if (!bridge.can('downloadFile')) { openLink().then(restore, restore); return; }
+    setStatus('PDF wird geladen …');
+    var id = doc.document_id, chunks = [], name = 'Handschrift.pdf';
+    (function part(i) {
+      return bridge.callTool('handschrift_ansicht_pdf', { document_id: id, teil: i }).then(function (r) {
+        if (r.isError || !r.structuredContent) throw new Error(textOf(r));
+        var s = r.structuredContent;
+        name = s.dateiname || name;
+        if (s.teile > 40) return 'link';
+        chunks.push(s.base64);
+        return i + 1 < s.teile ? part(i + 1) : 'blob';
+      });
+    })(0).then(function (kind) {
+      var item = kind === 'blob'
+        ? { type: 'resource', resource: { uri: 'file:///' + encodeURIComponent(name), mimeType: 'application/pdf', blob: joinBase64(chunks) } }
+        : { type: 'resource_link', uri: doc.link, name: name, mimeType: 'application/pdf' };
+      return bridge.request('ui/download-file', { contents: [item] }, 600000);
+    }).then(function (r) {
+      setStatus(r && r.isError ? 'Download abgebrochen.' : '');
+    }, function () {
+      setStatus('');
+      return openLink();
+    }).then(restore, restore);
+  };
+  // Base64 parts of 75,000 bytes each (a multiple of 3) join without re-encoding.
+  function joinBase64(parts) { return parts.join(''); }
+
+  $('again').onclick = function () {
+    if (!doc || busy) return;
+    busy = true; $('again').disabled = true;
+    var from = doc.document_id;
+    $('actions').hidden = true; $('nav').hidden = true; $('meta').textContent = '';
+    $('page').hidden = false; skeleton(true);
+    setStatus('Schreibt neu …');
+    bridge.callTool('handschrift_neu_schreiben', { document_id: from }).then(function (r) {
+      show(r);
+      if (!r.isError && r.structuredContent) {
+        bridge.request('ui/update-model-context', { content: [{ type: 'text', text: 'Der Nutzer hat das Dokument in der Ansicht neu schreiben lassen. ' + textOf(r) }] }).catch(function () {});
+      }
+    }, function (e) { setStatus((e && e.message) || 'Das hat nicht geklappt.', true); })
+      .then(function () { busy = false; $('again').disabled = false; });
+  };
+
+  // ---- the host's messages
+  bridge.on('ui/notifications/tool-input', function (p) { preview(p.arguments); });
+  bridge.on('ui/notifications/tool-input-partial', function (p) { preview(p.arguments); });
+  bridge.on('ui/notifications/tool-result', function (p) { show(p); });
+  bridge.on('ui/notifications/tool-cancelled', function () { stopPolling(); skeleton(false); $('page').hidden = true; setProgress(0, 0); setStatus('Abgebrochen.'); });
+  bridge.on('ui/notifications/host-context-changed', function (ctx) { applyContext(ctx); });
+  bridge.on('ui/resource-teardown', function () { stopped = true; stopPolling(); return {}; });
+
+  bridge.connect({ availableDisplayModes: ['inline', 'fullscreen'] }).then(function (host) {
+    applyContext(host.hostContext);
+    reportSize();
+  }, function () { setStatus('Die Ansicht konnte sich nicht mit dem Chat verbinden; der Link in der Antwort funktioniert trotzdem.'); });
+})();
+</script>
+</body>
+</html>

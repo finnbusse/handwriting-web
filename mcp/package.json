@@ -1,0 +1,23 @@
+{
+  "name": "handwriting-mcp",
+  "private": true,
+  "version": "1.0.0",
+  "description": "MCP server that writes typed text as PDF pages in the owner's handwriting",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "main": "src/main.js",
+  "scripts": {
+    "start": "node src/main.js",
+    "test": "node --test --test-concurrency=1 \"tests/*.test.mjs\"",
+    "key": "node src/keys-cli.js",
+    "check:engine": "node ../tools/sync-engine.mjs --check"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "2.0.4",
+    "@modelcontextprotocol/server": "2.5.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.5.0"
+  }
+}
