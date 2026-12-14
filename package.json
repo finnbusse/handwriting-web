@@ -1,0 +1,19 @@
+{
+  "name": "handwriting-web",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Web app for collecting handwriting samples",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node tools/dev-server.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "check:capture": "node tools/sync-capture.mjs --check"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.1.0"
+  },
+  "devDependencies": {
+    "pg": "^8.13.0"
+  }
+}

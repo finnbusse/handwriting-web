@@ -1,0 +1,286 @@
+// The API against a real local PostgreSQL and a stand-in for Hugging Face.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { startDb, startHub, client, line } from './helpers.mjs';
+
+let pgx; let hub; let env;
+const ctxOf = () => ({ env, db: pgx.db });
+const OWNER_REPO = 'owner/collection';
+const files = (repo = OWNER_REPO) => hub.state.repos.get(repo);
+
+before(async () => {
+  pgx = await startDb();
+  hub = await startHub();
+  hub.state.tokens.set('owner-token', 'owner');
+  hub.state.repos.set(OWNER_REPO, new Map());
+  env = {
+    HF_BASE: hub.base, HF_DATASET: OWNER_REPO, HF_DATASET_TOKEN: 'owner-token', TOKEN_KEY: 'test-key',
+    HF_OAUTH_CLIENT_ID: 'cid', HF_OAUTH_CLIENT_SECRET: 'csecret', INVITE_CODE: 'Klasse-10b-2026', ADMIN_HF_USERS: 'finn',
+  };
+});
+after(async () => { await hub.stop(); await pgx.stop(); });
+
+/** A signed-in, onboarded writer who came in with the invitation code. */
+async function writer(name = 'Lena') {
+  const c = client(ctxOf);
+  const s = await c.post('/api/auth/code', { code: 'klasse 10b 2026' });
+  assert.equal(s.status, 200);
+  const o = await c.post('/api/onboard', { first_name: name, consent: true });
+  assert.equal(o.status, 200);
+  return { c, user: o.data.user, personal: s.data.personal_code };
+}
+
+/** Sign in through the fake Hugging Face as `who`. */
+async function hfSignIn(c, who) {
+  const start = await c.get('/api/auth/hf/start', { raw: true });
+  assert.equal(start.status, 302);
+  const to = new URL(start.headers.get('Location'));
+  assert.equal(to.origin, hub.base);
+  assert.equal(to.searchParams.get('scope'), 'openid profile manage-repos');
+  assert.equal(to.searchParams.get('redirect_uri'), 'https://app.test/api/auth/hf/callback');
+  assert.equal(to.searchParams.get('code_challenge_method'), 'S256');
+  const code = `code-${who}-${Math.random()}`;
+  hub.state.codes.set(code, who);
+  const back = await c.get(`/api/auth/hf/callback?code=${encodeURIComponent(code)}&state=${to.searchParams.get('state')}`, { raw: true });
+  assert.equal(back.status, 302);
+  await c.settle();
+  return back.headers.get('Location');
+}
+
+test('signed out: no user, no access', async () => {
+  const c = client(ctxOf);
+  const me = await c.get('/api/me');
+  assert.equal(me.data.user, null);
+  assert.deepEqual({ hf: me.data.config.hf, code: me.data.config.code }, { hf: true, code: true });
+  assert.equal((await c.post('/api/lines', { records: [line(randomUUID())] })).status, 401);
+  assert.equal((await c.get('/api/progress')).status, 401);
+});
+
+test('a request that changes something needs the app origin', async () => {
+  const { c } = await writer();
+  assert.equal((await c.post('/api/lines', { records: [line(randomUUID())] }, { origin: 'https://evil.test' })).status, 403);
+  assert.equal((await c.post('/api/lines', { records: [line(randomUUID())] }, { origin: null })).status, 403);
+});
+
+test('invitation code: account, one-tick consent, coming back with the personal code', async () => {
+  const c = client(ctxOf);
+  assert.equal((await c.post('/api/auth/code', { code: 'falsch' })).status, 401);
+  const s = await c.post('/api/auth/code', { code: 'KLASSE-10B-2026' });
+  assert.equal(s.status, 200);
+  assert.match(s.data.personal_code, /^[a-z2-9]{12}$/);
+  assert.equal((await c.get('/api/me')).data.user.onboarded, false);
+  assert.equal((await c.post('/api/lines', { records: [line(randomUUID())] })).status, 409);
+  assert.equal((await c.post('/api/onboard', { first_name: 'Lena', consent: false })).status, 400);
+  assert.equal((await c.post('/api/onboard', { first_name: '  ', consent: true })).status, 400);
+  const o = await c.post('/api/onboard', { first_name: ' Lena  Marie ', consent: true });
+  assert.equal(o.data.user.first_name, 'Lena Marie');
+  assert.match(o.data.user.writer_id, /^lena-marie-[a-z2-9]{10}$/);
+  assert.ok(o.data.user.consent_at);
+
+  const other = client(ctxOf);                       // a second device
+  const again = await other.post('/api/auth/code', { code: s.data.personal_code.toUpperCase() });
+  assert.equal(again.status, 200);
+  assert.equal(again.data.personal_code, undefined);
+  assert.equal((await other.get('/api/me')).data.user.key, o.data.user.key);
+
+  await other.post('/api/auth/signout');
+  assert.equal((await other.get('/api/me')).data.user, null);
+  assert.equal((await c.get('/api/me')).data.user.key, o.data.user.key, 'the first device stays signed in');
+});
+
+test('a line: stored with the account as writer, repeated upload is harmless, copied to the dataset', async () => {
+  const { c, user } = await writer('Jonas');
+  const id = randomUUID();
+  const up = await c.post('/api/lines', { records: [line(id)] });
+  assert.deepEqual(up.data, { acked: [id], rejected: [] });
+  await c.settle();
+  const path = `raw/v1/${user.writer_id}/11111111-2222-4333-8444-555555555555/de-start-0001__${id}.json`;
+  const stored = JSON.parse(files().get(path));
+  assert.equal(stored.writer_id, user.writer_id, 'never the writer the client claimed');
+  assert.equal(stored.writer_name, 'Jonas');
+  assert.equal(stored.strokes.length, 2);
+  const card = JSON.parse(files().get(`writers/${user.writer_id}.json`));
+  assert.deepEqual([card.first_name, card.key, card.sign_in], ['Jonas', user.key, 'invitation']);
+
+  const before = hub.state.commits.length;
+  assert.deepEqual((await c.post('/api/lines', { records: [line(id)] })).data, { acked: [id], rejected: [] });
+  await c.settle();
+  assert.equal(hub.state.commits.length, before, 'nothing is committed twice');
+
+  const thief = await writer('Mia');
+  const steal = await thief.c.post('/api/lines', { records: [line(id)] });
+  assert.deepEqual(steal.data, { acked: [], rejected: [{ id, reason: 'conflict' }] });
+  assert.equal((await thief.c.get(`/api/lines/${id}`)).status, 404, 'no one reads another writer\'s line');
+
+  assert.deepEqual((await c.get('/api/progress')).data, { done: ['de-start-0001'], lines: 1 });
+  const list = await c.get('/api/lines');
+  assert.equal(list.data.lines.length, 1);
+  assert.equal(list.data.lines[0].in_dataset, true);
+  assert.equal((await c.get(`/api/lines/${id}`)).data.id, id);
+});
+
+test('records that are not acceptable are refused one by one', async () => {
+  const { c } = await writer();
+  const good = randomUUID();
+  const bad = [
+    line(randomUUID(), '../../etc/passwd'), line('not-a-uuid'), line(randomUUID(), 'p', { session_id: '../x' }),
+    line(randomUUID(), 'p', { strokes: [{ x: [1, 2], y: [1], t: [1, 2], p: [1, 2] }] }),
+  ];
+  for (const b of bad) {
+    const r = await c.post('/api/lines', { records: [b, line(good)] });
+    assert.equal(r.data.rejected.length, 1, JSON.stringify(b.prompt));
+    assert.equal(r.data.rejected[0].reason, 'invalid');
+    assert.deepEqual(r.data.acked, [good]);
+  }
+  assert.equal((await c.post('/api/lines', { records: [] })).status, 400);
+  assert.equal((await c.post('/api/lines', { records: Array.from({ length: 5 }, () => line(randomUUID())) })).status, 400);
+});
+
+test('the dataset is down: the line is safe anyway and follows later', async () => {
+  const { c, user } = await writer('Paul');
+  hub.state.fail = (req) => (req.url.includes('/commit/') ? 503 : 0);
+  const id = randomUUID();
+  assert.deepEqual((await c.post('/api/lines', { records: [line(id)] })).data.acked, [id]);
+  await c.settle();
+  assert.equal([...files().keys()].filter((p) => p.includes(user.writer_id)).length, 0);
+  assert.equal((await c.get('/api/lines')).data.lines[0].in_dataset, false);
+  hub.state.fail = null;
+  await pgx.db.query('UPDATE lines SET owner_claim = NULL');
+  const s = await c.post('/api/sync');
+  assert.deepEqual([s.data.added, s.data.pending], [1, 0]);
+  assert.equal([...files().keys()].filter((p) => p.includes(user.writer_id)).length, 2, 'line and writer card');
+});
+
+test('deleting a line removes it from the dataset and from the database', async () => {
+  const { c, user } = await writer('Emma');
+  const a = randomUUID(); const b = randomUUID();
+  await c.post('/api/lines', { records: [line(a, 'de-start-0002'), line(b, 'de-start-0002')] });
+  await c.settle();
+  const d = await c.del(`/api/lines/${a}`);
+  assert.deepEqual(d.data, { ok: true, prompt_id: 'de-start-0002', still_written: true });
+  await c.settle();
+  const mine = [...files().keys()].filter((p) => p.startsWith(`raw/v1/${user.writer_id}/`));
+  assert.equal(mine.length, 1);
+  assert.ok(mine[0].endsWith(`${b}.json`));
+  const [row] = await pgx.db.query('SELECT record, owner_removed_at FROM lines WHERE id = $1', [a]);
+  assert.equal(row.record, null);
+  assert.ok(row.owner_removed_at);
+  assert.equal((await c.del(`/api/lines/${b}`)).data.still_written, false);
+  assert.equal((await c.del(`/api/lines/${b}`)).status, 404);
+  await c.settle();
+
+  // A file that was removed by hand in the dataset does not block the rest.
+  const x = randomUUID(); const y = randomUUID();
+  await c.post('/api/lines', { records: [line(x, 'p1'), line(y, 'p2')] });
+  await c.settle();
+  files().delete([...files().keys()].find((p) => p.endsWith(`${x}.json`)));
+  await c.del(`/api/lines/${x}`); await c.settle();
+  await c.del(`/api/lines/${y}`); await c.settle();
+  assert.equal([...files().keys()].filter((p) => p.startsWith(`raw/v1/${user.writer_id}/`)).length, 0);
+});
+
+test('Hugging Face sign-in: invitation needed once, own private dataset is filled automatically', async () => {
+  const c = client(ctxOf);
+  assert.equal(await hfSignIn(c, 'lena-hf'), 'https://app.test/');
+  const me = (await c.get('/api/me')).data.user;
+  assert.deepEqual([me.provider, me.username, me.onboarded, me.is_admin], ['hf', 'lena-hf', false, false]);
+  assert.equal((await c.post('/api/onboard', { first_name: 'Lena', consent: true })).status, 403);
+  const o = await c.post('/api/onboard', { first_name: 'Lena', consent: true, invite: 'klasse-10b-2026' });
+  assert.equal(o.status, 200);
+  const id = randomUUID();
+  await c.post('/api/lines', { records: [line(id)] });
+  await c.settle();
+  const own = files('lena-hf/handschrift-proben');
+  assert.ok(own, 'the dataset was created in the writer\'s account');
+  assert.ok(own.has('README.md'));
+  assert.equal([...own.keys()].filter((p) => p.endsWith(`${id}.json`)).length, 1);
+  assert.equal([...files().keys()].filter((p) => p.endsWith(`${id}.json`)).length, 1, 'and in the collection');
+  assert.equal((await c.get('/api/me')).data.user.own_dataset.exists, true);
+  const [u] = await pgx.db.query('SELECT hf_token_enc FROM users WHERE id = $1', [o.data.user.key]);
+  assert.ok(u.hf_token_enc.startsWith('v1.') && !u.hf_token_enc.includes('hf_oauth'), 'the token is stored encrypted');
+
+  // The token ran out: lines still arrive, the own dataset catches up at the next sign-in.
+  await pgx.db.query(`UPDATE users SET hf_token_exp = now() - interval '1 hour' WHERE id = $1`, [o.data.user.key]);
+  const late = randomUUID();
+  await c.post('/api/lines', { records: [line(late, 'de-start-0003')] });
+  await c.settle();
+  assert.equal([...own.keys()].filter((p) => p.endsWith(`${late}.json`)).length, 0);
+  assert.equal((await c.get('/api/me')).data.user.own_dataset.connected, false);
+  const c2 = client(ctxOf);
+  await hfSignIn(c2, 'lena-hf');
+  assert.equal((await c2.get('/api/me')).data.user.key, o.data.user.key, 'the same account');
+  assert.equal([...own.keys()].filter((p) => p.endsWith(`${late}.json`)).length, 1);
+});
+
+test('sign-in that was tampered with or cancelled does not create a session', async () => {
+  const c = client(ctxOf);
+  const start = await c.get('/api/auth/hf/start', { raw: true });
+  hub.state.codes.set('c1', 'eve');
+  const wrong = await c.get('/api/auth/hf/callback?code=c1&state=other', { raw: true });
+  assert.equal(wrong.headers.get('Location'), 'https://app.test/?anmeldung=fehler');
+  assert.equal((await c.get('/api/me')).data.user, null);
+  const fresh = client(ctxOf);     // no state cookie at all
+  const state = new URL(start.headers.get('Location')).searchParams.get('state');
+  assert.equal((await fresh.get(`/api/auth/hf/callback?code=c1&state=${state}`, { raw: true })).headers.get('Location'), 'https://app.test/?anmeldung=fehler');
+  assert.equal((await c.get('/api/auth/hf/callback?error=access_denied', { raw: true })).headers.get('Location'), 'https://app.test/?anmeldung=abgebrochen');
+});
+
+test('overview only for the collector; it can push what is waiting', async () => {
+  const { c } = await writer('Noah');
+  assert.equal((await c.get('/api/admin/overview')).status, 403);
+  assert.equal((await c.post('/api/admin/sync')).status, 403);
+  const admin = client(ctxOf);
+  await hfSignIn(admin, 'finn');
+  assert.equal((await admin.get('/api/me')).data.user.is_admin, true);
+  assert.equal((await admin.post('/api/onboard', { first_name: 'Finn', consent: true })).status, 200, 'no invitation needed');
+
+  hub.state.fail = (req) => (req.url.includes('/commit/') ? 500 : 0);
+  const id = randomUUID();
+  await c.post('/api/lines', { records: [line(id)] });
+  await c.settle();
+  hub.state.fail = null;
+  await pgx.db.query('UPDATE lines SET owner_claim = NULL');
+  const ov = await admin.get('/api/admin/overview');
+  assert.ok(ov.data.pending >= 1);
+  const noah = ov.data.writers.find((w) => w.first_name === 'Noah');
+  assert.deepEqual([noah.lines, noah.in_dataset], [1, 0]);
+  let left = ov.data.pending;
+  for (let i = 0; i < 10 && left > 0; i++) left = (await admin.post('/api/admin/sync')).data.pending;
+  assert.equal(left, 0);
+  assert.equal([...files().keys()].filter((p) => p.endsWith(`${id}.json`)).length, 1);
+});
+
+test('deleting the account removes every trace from the dataset and the database', async () => {
+  const { c, user, personal } = await writer('Clara');
+  await c.post('/api/lines', { records: [line(randomUUID(), 'a'), line(randomUUID(), 'b')] });
+  await c.settle();
+  assert.equal([...files().keys()].filter((p) => p.includes(user.writer_id)).length, 3);
+  assert.equal((await c.del('/api/me')).status, 200);
+  await c.settle();
+  assert.equal([...files().keys()].filter((p) => p.includes(user.writer_id)).length, 0);
+  assert.equal((await pgx.db.query('SELECT 1 FROM users WHERE id = $1', [user.key])).length, 0);
+  assert.equal((await pgx.db.query('SELECT 1 FROM lines WHERE user_id = $1', [user.key])).length, 0);
+  assert.equal((await c.get('/api/me')).data.user, null);
+  assert.equal((await client(ctxOf).post('/api/auth/code', { code: personal })).status, 401);
+});
+
+test('first name can be corrected; guessing codes is slowed down', async () => {
+  const { c, user } = await writer('Tmo');
+  await c.post('/api/lines', { records: [line(randomUUID())] });
+  await c.settle();
+  const r = await c.patch('/api/me', { first_name: 'Timo' });
+  assert.equal(r.data.user.writer_id, user.writer_id, 'the folder stays');
+  await c.settle();
+  assert.equal(JSON.parse(files().get(`writers/${user.writer_id}.json`)).first_name, 'Timo');
+  const np = await c.post('/api/me/code');
+  assert.match(np.data.personal_code, /^[a-z2-9]{12}$/);
+
+  await pgx.db.query('DELETE FROM auth_attempts');
+  const g = client(ctxOf);
+  let last = 0;
+  for (let i = 0; i < 12; i++) last = (await g.post('/api/auth/code', { code: `guess${i}xx` })).status;
+  assert.equal(last, 429);
+  assert.equal((await g.post('/api/auth/code', { code: 'klasse-10b-2026' })).status, 429, 'also for the right code while blocked');
+  await pgx.db.query('DELETE FROM auth_attempts');
+});
