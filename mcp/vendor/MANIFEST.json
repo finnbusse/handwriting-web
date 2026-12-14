@@ -1,0 +1,20 @@
+{
+  "source": "handwriting-ml-fable",
+  "path": "web/js/",
+  "commit": "b5ff7ca88f16bcd24b59a432a3472a6dac36270b",
+  "files": {
+    "engine/engine.js": "598a737e03b940c829a84ee3b6a6dc385d99ec043bb7e505be42b4b9ce85abe2",
+    "engine/kernel.js": "5b2e942f8a2803c86e06363225b0271243201b5fb2876dd7ae6ca9aa711d2e3e",
+    "engine/kernel.wasm": "f06ce9a75acfb633f7e2030529a3378674cc1e6d97c5b9b1605546705f76cd9f",
+    "engine/worker.js": "56b188fa84da489c33b4a94d713a847eea045983ca98f53b891d5c527514422c",
+    "generate/document.js": "7cc8dae54ba0dd1203b4621b1e3f32fbe81c800621e6d6839259ee295d194bef",
+    "generate/layout.js": "3af4a09e4614e2ac06c973b8aac1dd256e8c6c7b345cd4562bf6d025b2c13adc",
+    "generate/decor.js": "c1531133e6cc091a474a0b4c2ce8b93bae7a0193dfc528c587315db5f8fd0329",
+    "generate/markup.js": "4b14fa801e2a34816634f2725c7b8e1a8748aca7b052f5070d7b04d96eee6a97",
+    "generate/unwrap.js": "85d3b6ef803a55056f27b07b32105f59acc27e2e861405d68a945a91d31a3824",
+    "generate/render.js": "1231a8741e32857d2d78c6096ab5278bb22e6472353362e0ec8d1267cc15cdea",
+    "generate/pdf.js": "234f737737f4ea15969ed8a75a6f68e799ce10568c2c26f98ad32865ed8442ed",
+    "generate/ai-prompt.js": "ed8edefc9c65824e6194c9889e427bb37a42b8190e33a315dc34bb324e066138",
+    "capture/ink.js": "1c654cb662bd4bb02bd3b6f715e7473d374509a73f0e1ab41e60fc480893ef1c"
+  }
+}
