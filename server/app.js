@@ -6,6 +6,7 @@ import * as hub from './hub.js';
 import { problem, prepare, LIMITS, PROMPT_ID } from './validate.js';
 import { syncUser, pendingUsers, pendingCount, hfBase, ownerTarget, userDatasetName } from './sync.js';
 import { json, readCookies, cookie, randomToken, randomCode, sha256, sha256b64, sameSecret, encrypt, slug, cleanName } from './util.js';
+import { writeRoutes } from './write.js';
 
 export const CONSENT_VERSION = '2026-12-14';
 const SESSION_DAYS = 180;
@@ -83,6 +84,8 @@ function publicUser(u, env) {
   return {
     key: u.id, provider: u.provider, username: hf ? u.username : null, first_name: u.first_name,
     writer_id: u.writer_id, onboarded: !!u.writer_id, is_admin: !!u.is_admin,
+    // The page that writes typed text in a trained hand: off until it is turned on for this person.
+    handle: u.handle || null, write: !!u.write_enabled || isAdmin({ env }, u),
     consent_at: u.consent_at ? new Date(u.consent_at).toISOString() : null,
     own_dataset: hf ? { repo: u.hf_dataset || `${u.username}/${userDatasetName(env)}`, exists: !!u.hf_dataset, connected: tokenOk && !!env.TOKEN_KEY } : null,
   };
@@ -186,8 +189,11 @@ async function deleteAccount(ctx, request, url) {
   await db.query('UPDATE lines SET deleted_at = now() WHERE user_id = $1 AND deleted_at IS NULL', [u.id]);
   await db.query(
     `UPDATE users SET deleted_at = now(), first_name = NULL, username = NULL, subject = 'deleted:' || id,
-       recovery_hash = NULL, hf_token_enc = NULL, hf_token_exp = NULL, is_admin = false WHERE id = $1`, [u.id]);
+       recovery_hash = NULL, hf_token_enc = NULL, hf_token_exp = NULL, is_admin = false,
+       write_enabled = false, handle = NULL, default_model = NULL WHERE id = $1`, [u.id]);
   await db.query('DELETE FROM sessions WHERE user_id = $1', [u.id]);
+  await db.query('DELETE FROM model_grants WHERE user_id = $1', [u.id]);
+  await db.query('DELETE FROM write_log WHERE user_id = $1', [u.id]);
   ctx.waitUntil((async () => { for (let i = 0; i < 4; i++) await syncUser(ctx, u.id); })());
   return json(200, { ok: true }, { 'Set-Cookie': setCookie(url, names(url).session, '', 0) });
 }
@@ -274,10 +280,12 @@ async function syncMine(ctx, request, url) {
 
 const adminNames = (env) => String(env.ADMIN_HF_USERS || '').toLowerCase().split(',').map((x) => x.trim()).filter(Boolean);
 
+const isAdmin = (ctx, u) => !!u && !!u.is_admin && u.provider === 'hf' && adminNames(ctx.env).includes(String(u.username || '').toLowerCase());
+
 /** Only the Hugging Face accounts named in ADMIN_HF_USERS, checked on every request. */
 async function requireAdmin(ctx, request, url) {
   const u = await requireUser(ctx, request, url);
-  if (!u.is_admin || u.provider !== 'hf' || !adminNames(ctx.env).includes(String(u.username || '').toLowerCase())) fail(403, 'forbidden');
+  if (!isAdmin(ctx, u)) fail(403, 'forbidden');
   return u;
 }
 
@@ -364,6 +372,7 @@ const ROUTES = [
   ['GET', /^\/api\/admin\/writers\/([^/]+)\/lines$/, adminWriterLines],
   ['GET', /^\/api\/admin\/lines\/([^/]+)$/, adminLine],
   ['POST', /^\/api\/admin\/sync$/, adminSync],
+  ...writeRoutes({ fail, requireUser, requireAdmin, isAdmin, body }),
 ];
 
 export async function handle(request, ctx) {

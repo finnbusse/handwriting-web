@@ -1,6 +1,6 @@
 // Test helpers: a throw-away local PostgreSQL, a fake Hugging Face, and a client with a cookie jar.
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -23,7 +23,8 @@ export async function startDb() {
   run('initdb', ['-D', dir, '-A', 'trust', '-U', 'postgres', '--no-sync']);
   run('pg_ctl', ['-D', dir, '-o', `-p ${port} -c listen_addresses=127.0.0.1 -c unix_socket_directories='' -c fsync=off`, '-w', '-l', join(dir, 'log'), 'start']);
   const pool = new pg.Pool({ host: '127.0.0.1', port, user: 'postgres', database: 'postgres', max: 4 });
-  await pool.query(readFileSync(new URL('../db/migrations/001_init.sql', import.meta.url), 'utf8'));
+  const dirOf = new URL('../db/migrations/', import.meta.url);
+  for (const f of readdirSync(dirOf).filter((n) => n.endsWith('.sql')).sort()) await pool.query(readFileSync(new URL(f, dirOf), 'utf8'));
   const db = { query: async (text, params = []) => (await pool.query(text, params)).rows };
   const stop = async () => {
     await pool.end();
@@ -38,7 +39,7 @@ export async function startDb() {
  * arrived (repos -> Map path -> text) and lets a test break things (`state.fail`).
  */
 export async function startHub() {
-  const state = { repos: new Map(), commits: [], fail: null, users: new Map(), codes: new Map(), tokens: new Map() };
+  const state = { repos: new Map(), models: new Map(), commits: [], fail: null, users: new Map(), codes: new Map(), tokens: new Map() };
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://hub');
     const chunks = [];
@@ -93,6 +94,14 @@ export async function startHub() {
       }
       state.commits.push({ repo: m[1], summary: lines[0].value.summary, n: lines.length - 1 });
       return send(200, { commitOid: 'x' });
+    }
+    // A model repository: files as they are (state.models: Map "owner/name/path" -> text or Buffer).
+    m = /^\/([^/]+\/[^/]+)\/resolve\/main\/(.+)$/.exec(url.pathname);
+    if (m && m[1].split('/')[0] !== 'datasets') {
+      const file = state.models.get(`${m[1]}/${m[2]}`);
+      if (file === undefined) return send(404);
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream' });
+      return res.end(file);
     }
     m = /^\/datasets\/([^/]+\/[^/]+)\/resolve\/main\/(.+)$/.exec(url.pathname);
     if (m) { res.writeHead(state.repos.get(m[1])?.has(m[2]) ? 200 : 404); return res.end(); }
