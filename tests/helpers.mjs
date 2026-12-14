@@ -48,6 +48,18 @@ export async function startHub() {
     const bearer = (req.headers.authorization || '').replace(/^Bearer /, '');
     if (state.fail && state.fail(req, url)) return send(state.fail(req, url), { error: 'forced' });
 
+    // The sign-in page: whoever `state.login` names agrees at once (null = presses "cancel").
+    if (url.pathname === '/oauth/authorize') {
+      const back = new URL(url.searchParams.get('redirect_uri'));
+      back.searchParams.set('state', url.searchParams.get('state'));
+      if (state.login) {
+        const code = `code-${state.login}-${state.codes.size}`;
+        state.codes.set(code, state.login);
+        back.searchParams.set('code', code);
+      } else back.searchParams.set('error', 'access_denied');
+      res.writeHead(302, { Location: back.href });
+      return res.end();
+    }
     if (url.pathname === '/oauth/token') {
       const p = new URLSearchParams(text);
       const who = state.codes.get(p.get('code'));
