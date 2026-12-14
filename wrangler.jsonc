@@ -17,7 +17,7 @@
   // Variables set in the dashboard stay when a deploy runs. Secrets always stay.
   "keep_vars": true,
   "observability": { "enabled": true },
-  // Settings that are not secret. Everything secret (DATABASE_URL, TOKEN_KEY, INVITE_CODE,
+  // Settings that are not secret. Everything secret (DATABASE_URL, TOKEN_KEY,
   // the Hugging Face token and the OAuth client) is a secret on the Worker.
   "vars": {
     "APP_ORIGIN": "https://ink-ml.finnb.tech",

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Local development: serves public/ and runs the API in this process.
 //   DATABASE_URL=postgresql://... node tools/dev-server.mjs          (any PostgreSQL)
-// Other settings (HF_OAUTH_CLIENT_ID, INVITE_CODE, ...) are read from the environment,
+// Other settings (HF_OAUTH_CLIENT_ID, ...) are read from the environment,
 // exactly as Cloudflare passes them to the Worker.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';

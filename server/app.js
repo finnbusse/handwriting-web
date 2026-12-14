@@ -12,7 +12,6 @@ const SESSION_DAYS = 180;
 const MAX_LINES_PER_REQUEST = 4;
 const MAX_BODY = 3000000;
 const DEFAULT_MAX_LINES = 5000;          // per writer
-const ATTEMPTS = { max: 10, minutes: 10 };
 
 class HttpError extends Error {
   constructor(status, code, message) { super(message || code); this.status = status; this.code = code; }
@@ -26,8 +25,8 @@ const names = (url) => (secure(url) ? { session: '__Host-hw_session', oauth: '__
 const setCookie = (url, name, value, maxAge) => (secure(url) ? cookie(name, value, maxAge) : cookie(name, value, maxAge).replace(' Secure;', ''));
 // Where Hugging Face sends people back to. This exact address is registered with the OAuth app.
 const HF_CALLBACK = '/auth/callback';
+const BASIC_SCOPES = 'openid profile';
 const appOrigin = (env, url) => (env.APP_ORIGIN || url.origin).replace(/\/$/, '');
-const normCode = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
 async function body(request) {
   if (!(request.headers.get('Content-Type') || '').startsWith('application/json')) fail(415, 'content_type');
@@ -64,9 +63,9 @@ async function newUser(ctx, fields) {
   for (let i = 0; i < 5; i++) {
     const id = randomCode(10);
     const rows = await ctx.db.query(
-      `INSERT INTO users (id, provider, subject, username, recovery_hash, is_admin)
-       VALUES ($1, $2, $3, $4, $5, $6::boolean) ON CONFLICT (id) DO NOTHING RETURNING id`,
-      [id, fields.provider, fields.subject, fields.username || null, fields.recovery_hash || null, fields.is_admin ? 'true' : 'false']);
+      `INSERT INTO users (id, provider, subject, username, is_admin)
+       VALUES ($1, $2, $3, $4, $5::boolean) ON CONFLICT (id) DO NOTHING RETURNING id`,
+      [id, fields.provider, fields.subject, fields.username || null, fields.is_admin ? 'true' : 'false']);
     if (rows.length) return id;
   }
   return fail(500, 'no_id');
@@ -74,8 +73,6 @@ async function newUser(ctx, fields) {
 
 const config = (env) => ({
   hf: !!env.HF_OAUTH_CLIENT_ID,
-  code: !!env.INVITE_CODE,
-  invite_required: !!env.INVITE_CODE,
   consent_version: CONSENT_VERSION,
   dataset_connected: !!ownerTarget(env),
 });
@@ -98,14 +95,16 @@ async function hfStart(ctx, request, url) {
   if (!env.HF_OAUTH_CLIENT_ID) fail(404, 'hf_off');
   const state = randomToken(16);
   const verifier = randomToken(48);
+  // "rechte=basis": sign-in only, for an app that was registered without the right to manage repositories.
+  const basic = url.searchParams.get('rechte') === 'basis';
   const p = new URLSearchParams({
     client_id: env.HF_OAUTH_CLIENT_ID, redirect_uri: `${appOrigin(env, url)}${HF_CALLBACK}`,
-    response_type: 'code', scope: env.HF_OAUTH_SCOPES || 'openid profile manage-repos', state,
+    response_type: 'code', scope: basic ? BASIC_SCOPES : (env.HF_OAUTH_SCOPES || `${BASIC_SCOPES} manage-repos`), state,
     code_challenge: await sha256b64(verifier), code_challenge_method: 'S256',
   });
   return new Response(null, {
     status: 302,
-    headers: { Location: `${hfBase(env)}/oauth/authorize?${p}`, 'Set-Cookie': setCookie(url, names(url).oauth, `${state}.${verifier}`, 600), 'Cache-Control': 'no-store' },
+    headers: { Location: `${hfBase(env)}/oauth/authorize?${p}`, 'Set-Cookie': setCookie(url, names(url).oauth, `${state}.${verifier}${basic ? '.b' : ''}`, 600), 'Cache-Control': 'no-store' },
   });
 }
 
@@ -118,9 +117,13 @@ async function hfCallback(ctx, request, url) {
     for (const c of cookies) h.append('Set-Cookie', c);
     return new Response(null, { status: 302, headers: h });
   };
-  const [state, verifier] = (readCookies(request)[names(url).oauth] || '').split('.');
+  const [state, verifier, basic] = (readCookies(request)[names(url).oauth] || '').split('.');
   const q = url.searchParams;
-  if (q.get('error')) return back('anmeldung=abgebrochen');
+  // The app may not ask for repositories: sign in without them (no own dataset for the writer then).
+  if (q.get('error') === 'invalid_scope' && state && !basic) {
+    return new Response(null, { status: 302, headers: { Location: `${home}/api/auth/hf/start?rechte=basis`, 'Cache-Control': 'no-store' } });
+  }
+  if (q.get('error')) return back(q.get('error') === 'access_denied' ? 'anmeldung=abgebrochen' : 'anmeldung=fehler');
   if (!state || !verifier || !q.get('code') || !(await sameSecret(state, q.get('state') || ''))) return back('anmeldung=fehler');
 
   const tok = await hub.exchangeCode(hfBase(env), {
@@ -132,7 +135,7 @@ async function hfCallback(ctx, request, url) {
 
   const username = info.preferred_username;
   const isAdmin = adminNames(env).includes(username.toLowerCase());
-  const enc = env.TOKEN_KEY ? await encrypt(env.TOKEN_KEY, tok.access_token) : null;
+  const enc = env.TOKEN_KEY && !basic ? await encrypt(env.TOKEN_KEY, tok.access_token) : null;
   const exp = Number.isFinite(tok.expires_in) ? new Date(Date.now() + (tok.expires_in - 60) * 1000).toISOString() : null;
 
   let [u] = await db.query(`SELECT id FROM users WHERE provider = 'hf' AND subject = $1`, [info.sub]);
@@ -143,35 +146,6 @@ async function hfCallback(ctx, request, url) {
   const session = await startSession(ctx, url, id);
   ctx.waitUntil(syncUser(ctx, id));      // lines written before this sign-in reach the own dataset now
   return back('', [session]);
-}
-
-async function tooManyAttempts(ctx, request) {
-  const ip = request.headers.get('CF-Connecting-IP') || 'local';
-  const ipHash = await sha256(`${ctx.env.TOKEN_KEY || ''}:${ip}`);
-  const [r] = await ctx.db.query(
-    `SELECT count(*)::int AS n FROM auth_attempts WHERE ip_hash = $1 AND at > now() - make_interval(mins => ${ATTEMPTS.minutes})`, [ipHash]);
-  return { blocked: r.n >= ATTEMPTS.max, note: () => ctx.db.query('INSERT INTO auth_attempts (ip_hash) VALUES ($1)', [ipHash]) };
-}
-
-/** One field for two things: the invitation code (new account) or a personal code (coming back). */
-async function codeSignIn(ctx, request, url) {
-  const { env, db } = ctx;
-  const { code } = await body(request);
-  const c = normCode(code);
-  const attempts = await tooManyAttempts(ctx, request);
-  if (attempts.blocked) fail(429, 'too_many');
-  if (c.length >= 6) {
-    const [known] = await db.query('SELECT id FROM users WHERE recovery_hash = $1 AND deleted_at IS NULL', [await sha256(c)]);
-    if (known) return json(200, { ok: true }, { 'Set-Cookie': await startSession(ctx, url, known.id) });
-    if (env.INVITE_CODE && await sameSecret(c, normCode(env.INVITE_CODE))) {
-      const personal = randomCode(12);
-      const id = await newUser(ctx, { provider: 'code', subject: randomToken(18), recovery_hash: await sha256(personal) });
-      return json(200, { ok: true, personal_code: personal }, { 'Set-Cookie': await startSession(ctx, url, id) });
-    }
-  }
-  await attempts.note();
-  ctx.waitUntil(db.query(`DELETE FROM auth_attempts WHERE at < now() - interval '1 day'`));
-  return fail(401, 'wrong_code');
 }
 
 async function signOut(ctx, request, url) {
@@ -189,9 +163,6 @@ async function onboard(ctx, request, url) {
   const name = cleanName(b.first_name);
   if (!name) fail(400, 'first_name');
   if (b.consent !== true) fail(400, 'consent');
-  // With an invitation code set, an account that did not come in through it needs it once here.
-  if (env.INVITE_CODE && u.provider !== 'code' && !u.is_admin && !u.writer_id
-      && !(await sameSecret(normCode(b.invite), normCode(env.INVITE_CODE)))) fail(403, 'invite');
   const writerId = u.writer_id || `${slug(name)}-${u.id}`;
   const [row] = await db.query(
     `UPDATE users SET first_name = $2, writer_id = $3, consent_version = $4, consent_at = now(), card_synced_at = NULL
@@ -206,14 +177,6 @@ async function rename(ctx, request, url) {
   const [row] = await ctx.db.query('UPDATE users SET first_name = $2, card_synced_at = NULL WHERE id = $1 RETURNING *', [u.id, name]);
   ctx.waitUntil(syncUser(ctx, u.id));
   return json(200, { user: publicUser(row, ctx.env) });
-}
-
-async function newPersonalCode(ctx, request, url) {
-  const u = await requireUser(ctx, request, url);
-  if (u.provider !== 'code') fail(400, 'not_code_account');
-  const personal = randomCode(12);
-  await ctx.db.query('UPDATE users SET recovery_hash = $2 WHERE id = $1', [u.id, await sha256(personal)]);
-  return json(200, { personal_code: personal });
 }
 
 /** Everything of this writer goes: lines, the files in the collection dataset, the account. */
@@ -387,12 +350,10 @@ const ROUTES = [
   }],
   ['GET', /^\/api\/auth\/hf\/start$/, hfStart],
   ['GET', /^\/auth\/callback$/, hfCallback],
-  ['POST', /^\/api\/auth\/code$/, codeSignIn],
   ['POST', /^\/api\/auth\/signout$/, signOut],
   ['POST', /^\/api\/onboard$/, onboard],
   ['PATCH', /^\/api\/me$/, rename],
   ['DELETE', /^\/api\/me$/, deleteAccount],
-  ['POST', /^\/api\/me\/code$/, newPersonalCode],
   ['POST', /^\/api\/lines$/, postLines],
   ['GET', /^\/api\/lines$/, listLines],
   ['GET', /^\/api\/progress$/, progress],
