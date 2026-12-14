@@ -59,7 +59,15 @@
 /* While writing, no finger or palm can pan or zoom the page (the dialogs keep their scrolling). */
 .cap { touch-action: none; }
 
-/* Small screens: tab names stay on one line; switches below each other get air. */
+/* Small screens: tab names stay on one line and the bar still fits; the cloud shows a number. */
 .tabs a { white-space: nowrap; }
+@media (max-width: 700px) {
+  .waiting { width: auto; }
+  .waiting.empty { display: none; }
+}
+@media (max-width: 420px) {
+  .bar { gap: 6px; }
+  .tabs a { padding: 0 9px; font-size: 15px; }
+}
 .switch-row + .switch-row { margin-top: 14px; }
 .pen-row { margin-top: 14px; }

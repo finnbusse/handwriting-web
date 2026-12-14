@@ -219,7 +219,13 @@ function renderWaiting() {
   w.classList.toggle('empty', st.queued === 0);
   w.classList.toggle('problem', !!problem);
   $('waiting-icon').setAttribute('href', problem ? '#i-cloud-alert' : '#i-cloud');
-  $('waiting-text').textContent = st.queued ? `${zeilen(st.queued)} ${st.queued === 1 ? 'wartet' : 'warten'}` : '';
+  // Wide screens say it in words, narrow ones show the number next to the cloud.
+  const long = document.createElement('span'); long.className = 'w-long';
+  long.textContent = st.queued ? `${zeilen(st.queued)} ${st.queued === 1 ? 'wartet' : 'warten'}` : '';
+  const short = document.createElement('span'); short.className = 'w-short';
+  short.textContent = st.queued ? String(st.queued) : '';
+  $('waiting-text').replaceChildren(long, short);
+  $('waiting').title = long.textContent;
   if (app.route === 'konto') renderSafe();
 }
 

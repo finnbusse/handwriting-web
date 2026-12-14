@@ -350,6 +350,9 @@ try {
   await ph.page.click('a[data-route="konto"]');
   await ph.page.waitForSelector('#v-konto:not([hidden])');
   check('phone: account fits the width', !(await wide(ph.page)));
+  await ph.page.setViewportSize({ width: 360, height: 740 });
+  check('small phone: tabs on one line, nothing wider than the screen', !(await wide(ph.page))
+    && await ph.page.evaluate(() => [...document.querySelectorAll('.tabs a')].every((el) => el.getBoundingClientRect().height < 60)));
   await shot(ph.page, '13-phone-account');
   await ph.ctx.close();
 
