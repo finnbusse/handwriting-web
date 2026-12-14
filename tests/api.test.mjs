@@ -38,11 +38,11 @@ async function hfSignIn(c, who) {
   const to = new URL(start.headers.get('Location'));
   assert.equal(to.origin, hub.base);
   assert.equal(to.searchParams.get('scope'), 'openid profile manage-repos');
-  assert.equal(to.searchParams.get('redirect_uri'), 'https://app.test/api/auth/hf/callback');
+  assert.equal(to.searchParams.get('redirect_uri'), 'https://app.test/auth/callback');
   assert.equal(to.searchParams.get('code_challenge_method'), 'S256');
   const code = `code-${who}-${Math.random()}`;
   hub.state.codes.set(code, who);
-  const back = await c.get(`/api/auth/hf/callback?code=${encodeURIComponent(code)}&state=${to.searchParams.get('state')}`, { raw: true });
+  const back = await c.get(`/auth/callback?code=${encodeURIComponent(code)}&state=${to.searchParams.get('state')}`, { raw: true });
   assert.equal(back.status, 302);
   await c.settle();
   return back.headers.get('Location');
@@ -217,13 +217,13 @@ test('sign-in that was tampered with or cancelled does not create a session', as
   const c = client(ctxOf);
   const start = await c.get('/api/auth/hf/start', { raw: true });
   hub.state.codes.set('c1', 'eve');
-  const wrong = await c.get('/api/auth/hf/callback?code=c1&state=other', { raw: true });
+  const wrong = await c.get('/auth/callback?code=c1&state=other', { raw: true });
   assert.equal(wrong.headers.get('Location'), 'https://app.test/?anmeldung=fehler');
   assert.equal((await c.get('/api/me')).data.user, null);
   const fresh = client(ctxOf);     // no state cookie at all
   const state = new URL(start.headers.get('Location')).searchParams.get('state');
-  assert.equal((await fresh.get(`/api/auth/hf/callback?code=c1&state=${state}`, { raw: true })).headers.get('Location'), 'https://app.test/?anmeldung=fehler');
-  assert.equal((await c.get('/api/auth/hf/callback?error=access_denied', { raw: true })).headers.get('Location'), 'https://app.test/?anmeldung=abgebrochen');
+  assert.equal((await fresh.get(`/auth/callback?code=c1&state=${state}`, { raw: true })).headers.get('Location'), 'https://app.test/?anmeldung=fehler');
+  assert.equal((await c.get('/auth/callback?error=access_denied', { raw: true })).headers.get('Location'), 'https://app.test/?anmeldung=abgebrochen');
 });
 
 test('overview only for the collector; it can push what is waiting', async () => {
@@ -249,6 +249,26 @@ test('overview only for the collector; it can push what is waiting', async () =>
   for (let i = 0; i < 10 && left > 0; i++) left = (await admin.post('/api/admin/sync')).data.pending;
   assert.equal(left, 0);
   assert.equal([...files().keys()].filter((p) => p.endsWith(`${id}.json`)).length, 1);
+
+  // How far everyone is, and what they wrote.
+  await c.post('/api/lines', { records: [line(randomUUID(), 'other-0001')] });
+  const far = await admin.get('/api/admin/overview?starter=de-start-0001,de-start-0002,bad%20id');
+  const n2 = far.data.writers.find((w) => w.first_name === 'Noah');
+  assert.deepEqual([far.data.starter_total, n2.lines, n2.prompts, n2.starter, n2.today], [2, 2, 2, 1, 2]);
+  const theirs = await admin.get(`/api/admin/writers/${n2.key}/lines`);
+  assert.equal(theirs.status, 200);
+  assert.deepEqual([theirs.data.writer.first_name, theirs.data.lines.length, theirs.data.more], ['Noah', 2, false]);
+  const one = await admin.get(`/api/admin/lines/${id}`);
+  assert.equal(one.data.id, id);
+  assert.equal(one.data.writer_name, 'Noah');
+  assert.equal((await admin.get('/api/admin/writers/nobody0000/lines')).status, 404);
+  for (const path of [`/api/admin/writers/${n2.key}/lines`, `/api/admin/lines/${id}`]) assert.equal((await c.get(path)).status, 403, path);
+  // Taken off the list, the account loses the overview at once.
+  const names = env.ADMIN_HF_USERS;
+  env.ADMIN_HF_USERS = 'someone-else';
+  assert.equal((await admin.get('/api/admin/overview')).status, 403);
+  env.ADMIN_HF_USERS = names;
+  assert.equal((await admin.get('/api/admin/overview')).status, 200);
 });
 
 test('deleting the account removes every trace from the dataset and the database', async () => {

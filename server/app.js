@@ -3,7 +3,7 @@
 //
 //   ctx = { env, db: { query(sql, params) -> rows }, waitUntil(promise) }
 import * as hub from './hub.js';
-import { problem, prepare, LIMITS } from './validate.js';
+import { problem, prepare, LIMITS, PROMPT_ID } from './validate.js';
 import { syncUser, pendingUsers, pendingCount, hfBase, ownerTarget, userDatasetName } from './sync.js';
 import { json, readCookies, cookie, randomToken, randomCode, sha256, sha256b64, sameSecret, encrypt, slug, cleanName } from './util.js';
 
@@ -24,6 +24,8 @@ const fail = (status, code, message) => { throw new HttpError(status, code, mess
 const secure = (url) => url.protocol === 'https:';
 const names = (url) => (secure(url) ? { session: '__Host-hw_session', oauth: '__Host-hw_oauth' } : { session: 'hw_session', oauth: 'hw_oauth' });
 const setCookie = (url, name, value, maxAge) => (secure(url) ? cookie(name, value, maxAge) : cookie(name, value, maxAge).replace(' Secure;', ''));
+// Where Hugging Face sends people back to. This exact address is registered with the OAuth app.
+const HF_CALLBACK = '/auth/callback';
 const appOrigin = (env, url) => (env.APP_ORIGIN || url.origin).replace(/\/$/, '');
 const normCode = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -97,7 +99,7 @@ async function hfStart(ctx, request, url) {
   const state = randomToken(16);
   const verifier = randomToken(48);
   const p = new URLSearchParams({
-    client_id: env.HF_OAUTH_CLIENT_ID, redirect_uri: `${appOrigin(env, url)}/api/auth/hf/callback`,
+    client_id: env.HF_OAUTH_CLIENT_ID, redirect_uri: `${appOrigin(env, url)}${HF_CALLBACK}`,
     response_type: 'code', scope: env.HF_OAUTH_SCOPES || 'openid profile manage-repos', state,
     code_challenge: await sha256b64(verifier), code_challenge_method: 'S256',
   });
@@ -123,14 +125,13 @@ async function hfCallback(ctx, request, url) {
 
   const tok = await hub.exchangeCode(hfBase(env), {
     clientId: env.HF_OAUTH_CLIENT_ID, clientSecret: env.HF_OAUTH_CLIENT_SECRET, code: q.get('code'),
-    redirectUri: `${home}/api/auth/hf/callback`, verifier,
+    redirectUri: `${home}${HF_CALLBACK}`, verifier,
   });
   const info = tok && await hub.userInfo(hfBase(env), tok.access_token);
   if (!info) return back('anmeldung=fehler');
 
   const username = info.preferred_username;
-  const admins = String(env.ADMIN_HF_USERS || '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
-  const isAdmin = admins.includes(username.toLowerCase());
+  const isAdmin = adminNames(env).includes(username.toLowerCase());
   const enc = env.TOKEN_KEY ? await encrypt(env.TOKEN_KEY, tok.access_token) : null;
   const exp = Number.isFinite(tok.expires_in) ? new Date(Date.now() + (tok.expires_in - 60) * 1000).toISOString() : null;
 
@@ -308,22 +309,62 @@ async function syncMine(ctx, request, url) {
 
 // ---------- overview for the person who collects ----------
 
+const adminNames = (env) => String(env.ADMIN_HF_USERS || '').toLowerCase().split(',').map((x) => x.trim()).filter(Boolean);
+
+/** Only the Hugging Face accounts named in ADMIN_HF_USERS, checked on every request. */
 async function requireAdmin(ctx, request, url) {
   const u = await requireUser(ctx, request, url);
-  if (!u.is_admin) fail(403, 'forbidden');
+  if (!u.is_admin || u.provider !== 'hf' || !adminNames(ctx.env).includes(String(u.username || '').toLowerCase())) fail(403, 'forbidden');
   return u;
 }
 
+/**
+ * Everyone who takes part and how far they are. `starter` (optional, comma-separated prompt
+ * ids) is the set of starter sentences; the answer says how many of them each person has.
+ */
 async function adminOverview(ctx, request, url) {
   await requireAdmin(ctx, request, url);
+  const starter = String(url.searchParams.get('starter') || '').split(',').filter((id) => PROMPT_ID.test(id)).slice(0, 400);
   const writers = await ctx.db.query(
-    `SELECT u.id AS key, u.writer_id, u.first_name, u.provider, u.username, u.created_at, u.consent_at, u.sync_error,
+    `SELECT u.id AS key, u.writer_id, u.first_name, u.provider, u.username, u.created_at, u.consent_at, u.sync_error, u.is_admin,
             count(l.id) FILTER (WHERE l.deleted_at IS NULL)::int AS lines,
+            count(DISTINCT l.prompt_id) FILTER (WHERE l.deleted_at IS NULL)::int AS prompts,
+            count(DISTINCT l.prompt_id) FILTER (WHERE l.deleted_at IS NULL
+              AND l.prompt_id IN (SELECT json_array_elements_text($1::json)))::int AS starter,
             count(l.id) FILTER (WHERE l.deleted_at IS NULL AND l.owner_synced_at IS NOT NULL)::int AS in_dataset,
+            count(l.id) FILTER (WHERE l.deleted_at IS NULL AND l.received_at > now() - interval '24 hours')::int AS today,
+            min(l.received_at) FILTER (WHERE l.deleted_at IS NULL) AS first_line,
             max(l.received_at) FILTER (WHERE l.deleted_at IS NULL) AS last_line
      FROM users u LEFT JOIN lines l ON l.user_id = u.id
-     WHERE u.deleted_at IS NULL GROUP BY u.id ORDER BY max(l.received_at) DESC NULLS LAST, u.created_at DESC LIMIT 500`);
-  return json(200, { writers, pending: await pendingCount(ctx.db), dataset: ctx.env.HF_DATASET || null, dataset_connected: !!ownerTarget(ctx.env) });
+     WHERE u.deleted_at IS NULL GROUP BY u.id ORDER BY max(l.received_at) DESC NULLS LAST, u.created_at DESC LIMIT 500`, [JSON.stringify(starter)]);
+  return json(200, {
+    writers, starter_total: starter.length, pending: await pendingCount(ctx.db),
+    dataset: ctx.env.HF_DATASET || null, dataset_connected: !!ownerTarget(ctx.env),
+  });
+}
+
+/** The lines of one person, newest first. */
+async function adminWriterLines(ctx, request, url, key) {
+  await requireAdmin(ctx, request, url);
+  if (!/^[a-z0-9]{6,32}$/.test(key)) fail(404, 'not_found');
+  const [w] = await ctx.db.query(
+    'SELECT id AS key, writer_id, first_name, provider, username, created_at FROM users WHERE id = $1 AND deleted_at IS NULL', [key]);
+  if (!w) fail(404, 'not_found');
+  const limit = Math.min(Math.max(parseInt(url.searchParams.get('limit'), 10) || 40, 1), 100);
+  const before = url.searchParams.get('before');
+  const rows = await ctx.db.query(
+    `SELECT id, prompt_id, text, status, n_strokes, n_points, written_at, received_at, owner_synced_at IS NOT NULL AS in_dataset
+     FROM lines WHERE user_id = $1 AND deleted_at IS NULL AND ($2::timestamptz IS NULL OR received_at < $2::timestamptz)
+     ORDER BY received_at DESC LIMIT $3::int`, [key, before && !Number.isNaN(Date.parse(before)) ? before : null, limit]);
+  return json(200, { writer: w, lines: rows, more: rows.length === limit });
+}
+
+/** One line of anyone, for the preview. */
+async function adminLine(ctx, request, url, id) {
+  await requireAdmin(ctx, request, url);
+  const [row] = await ctx.db.query('SELECT record FROM lines WHERE id = $1::uuid AND deleted_at IS NULL', [lineId(id)]);
+  if (!row || !row.record) fail(404, 'not_found');
+  return new Response(row.record, { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
 
 async function adminSync(ctx, request, url) {
@@ -345,7 +386,7 @@ const ROUTES = [
     return json(200, { user: u ? publicUser(u, ctx.env) : null, config: config(ctx.env) });
   }],
   ['GET', /^\/api\/auth\/hf\/start$/, hfStart],
-  ['GET', /^\/api\/auth\/hf\/callback$/, hfCallback],
+  ['GET', /^\/auth\/callback$/, hfCallback],
   ['POST', /^\/api\/auth\/code$/, codeSignIn],
   ['POST', /^\/api\/auth\/signout$/, signOut],
   ['POST', /^\/api\/onboard$/, onboard],
@@ -359,6 +400,8 @@ const ROUTES = [
   ['DELETE', /^\/api\/lines\/([^/]+)$/, deleteLine],
   ['POST', /^\/api\/sync$/, syncMine],
   ['GET', /^\/api\/admin\/overview$/, adminOverview],
+  ['GET', /^\/api\/admin\/writers\/([^/]+)\/lines$/, adminWriterLines],
+  ['GET', /^\/api\/admin\/lines\/([^/]+)$/, adminLine],
   ['POST', /^\/api\/admin\/sync$/, adminSync],
 ];
 

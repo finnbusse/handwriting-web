@@ -9,7 +9,7 @@
     "directory": "./public",
     "binding": "ASSETS",
     // The API never falls through to a file, and a file never shadows the API.
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*", "/auth/*"]
   },
   "routes": [{ "pattern": "ink-ml.finnb.tech", "custom_domain": true }],
   "workers_dev": false,
@@ -22,6 +22,8 @@
   "vars": {
     "APP_ORIGIN": "https://ink-ml.finnb.tech",
     "HF_DATASET": "finnbusse/handwriting-ml-userdb",
-    "ADMIN_HF_USERS": "finnbusse"
+    "ADMIN_HF_USERS": "finnbusse",
+    // The OAuth app on Hugging Face (its redirect address: https://ink-ml.finnb.tech/auth/callback).
+    "HF_OAUTH_CLIENT_ID": "7f2801e2-1874-4a05-af2d-19b416b50ccb"
   }
 }

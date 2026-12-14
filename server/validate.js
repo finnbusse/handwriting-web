@@ -3,7 +3,7 @@
 // the server (see prepare()).
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const PROMPT_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+export const PROMPT_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 export const LIMITS = { strokes: 600, points: 80000, text: 600, bytes: 1500000 };
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);

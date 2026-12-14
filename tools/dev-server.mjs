@@ -37,7 +37,7 @@ export async function serve({ db, env = {}, port = 0, host = '127.0.0.1' }) {
   const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url, `http://${req.headers.host}`);
-      if (url.pathname.startsWith('/api/')) {
+      if (/^\/(api|auth)\//.test(url.pathname)) {
         const chunks = [];
         for await (const c of req) chunks.push(c);
         const request = new Request(url, {
