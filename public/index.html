@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Handschrift sammeln</title>
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F3F5F7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14171C" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Handschrift">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="hw/styles.css">
+<link rel="stylesheet" href="app.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body data-route="boot">
+
+<header class="bar" id="bar">
+  <nav class="tabs" aria-label="Bereiche">
+    <a href="#/erfassen" data-route="erfassen">Schreiben</a>
+    <a href="#/zeilen" data-route="zeilen">Meine Zeilen</a>
+  </nav>
+  <div class="bar-right">
+    <a class="waiting empty" id="waiting" href="#/konto" aria-hidden="true" tabindex="-1">
+      <svg class="ic"><use id="waiting-icon" href="#i-cloud"/></svg><span id="waiting-text"></span>
+    </a>
+    <a class="iconbtn" href="#/konto" data-route="konto" aria-label="Konto" title="Konto">
+      <svg class="ic"><use href="#i-gear"/></svg>
+    </a>
+  </div>
+</header>
+
+<main id="main">
+
+  <section class="view view-start" id="v-boot">
+    <div class="start-inner"><p class="muted" id="boot-text">Einen Moment …</p></div>
+  </section>
+
+  <!-- Signed out -->
+  <section class="view view-start" id="v-start" hidden>
+    <div class="start-inner">
+      <p class="eyebrow">Handschrift-Projekt</p>
+      <h1 class="start-title">Schreib ein paar Zeilen in deiner Handschrift</h1>
+      <p class="lead"><span class="owner">Finn</span> bringt einem Programm bei, wie Menschen schreiben. Dafür braucht es echte Zeilen von echten Händen. Auch von deiner.</p>
+      <ol class="steps">
+        <li><span class="step-n">1</span><div><strong>Tablet und Stift nehmen</strong><span>Apple Pencil oder S Pen. Finger und Handballen stören nicht.</span></div></li>
+        <li><span class="step-n">2</span><div><strong>Kurze Sätze abschreiben</strong><span>So wie immer. Nicht schöner, nicht langsamer.</span></div></li>
+        <li><span class="step-n">3</span><div><strong>50 Startsätze, danach so viele du magst</strong><span>Du kannst jederzeit aufhören und später weitermachen.</span></div></li>
+      </ol>
+      <p class="err" id="start-err" role="alert" hidden></p>
+      <div class="start-actions">
+        <button class="btn primary" id="start-invite" type="button" hidden>Los geht’s</button>
+        <a class="btn" id="start-hf" href="/api/auth/hf/start" hidden>Mit Hugging Face anmelden</a>
+      </div>
+      <form class="code-form" id="code-form" hidden>
+        <label class="field" for="code-input"><span id="code-label">Du hast einen Code?</span>
+          <input id="code-input" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="64" placeholder="Einladungscode oder persönlicher Code"></label>
+        <button class="btn" type="submit">Weiter</button>
+      </form>
+      <p class="fine" id="start-fine">Deine Zeilen bleiben vertraulich und werden nicht veröffentlicht.</p>
+    </div>
+  </section>
+
+  <!-- First name and the one tick -->
+  <section class="view view-start" id="v-onboard" hidden>
+    <form class="start-inner" id="onboard-form" novalidate>
+      <h1 class="start-title">Wie heißt du?</h1>
+      <div class="who">
+        <label class="field" for="ob-name"><span>Vorname</span>
+          <input id="ob-name" type="text" autocomplete="given-name" autocapitalize="words" spellcheck="false" maxlength="40"></label>
+      </div>
+      <label class="check" for="ob-consent">
+        <input id="ob-consent" type="checkbox">
+        <span>Einverstanden: <span class="owner">Finn</span> darf meine Zeilen für sein Projekt nutzen und damit Programme trainieren. Sie bleiben vertraulich.</span>
+      </label>
+      <p class="err" id="ob-err" role="alert" hidden></p>
+      <div class="start-actions">
+        <button class="btn primary" type="submit">Los geht’s</button>
+        <button class="btn quiet" id="ob-signout" type="button">Abbrechen</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- The capture section (#v-erfassen) is inserted here from hw/capture.html. -->
+
+  <section class="view view-settings" id="v-zeilen" hidden>
+    <div class="settings">
+      <h1>Meine Zeilen</h1>
+      <p class="muted" id="lines-sum">&nbsp;</p>
+      <ul class="lines" id="lines-list"></ul>
+      <div class="row-actions"><button class="btn" id="lines-more" type="button" hidden>Mehr anzeigen</button></div>
+    </div>
+  </section>
+
+  <section class="view view-settings" id="v-konto" hidden>
+    <div class="settings">
+      <h1>Konto</h1>
+
+      <section class="group" aria-labelledby="g-name">
+        <h2 id="g-name">Wer schreibt</h2>
+        <form class="row" id="name-form">
+          <label class="field grow" for="name-input"><span>Vorname</span>
+            <input id="name-input" type="text" autocomplete="given-name" autocapitalize="words" spellcheck="false" maxlength="40"></label>
+          <button class="btn" type="submit">Speichern</button>
+        </form>
+        <p class="fine" id="signin-how"></p>
+      </section>
+
+      <section class="group" aria-labelledby="g-safe">
+        <h2 id="g-safe">Deine Zeilen</h2>
+        <div class="row">
+          <p id="safe-text">&nbsp;</p>
+          <div class="row-actions"><button class="btn" id="safe-retry" type="button" hidden>Jetzt hochladen</button></div>
+        </div>
+        <p class="fine" id="own-dataset" hidden></p>
+      </section>
+
+      <section class="group" id="g-code-box" aria-labelledby="g-code" hidden>
+        <h2 id="g-code">Auf einem anderen Gerät weiterschreiben</h2>
+        <div class="row">
+          <p id="code-text">Mit deinem persönlichen Code kommst du überall wieder an deine Zeilen.</p>
+          <div class="row-actions"><button class="btn" id="code-new" type="button">Neuen Code erzeugen</button></div>
+        </div>
+        <p class="code-show" id="code-show" hidden></p>
+      </section>
+
+      <section class="group" aria-labelledby="g-pen">
+        <h2 id="g-pen">Stift</h2>
+        <label class="switch-row" for="set-finger">
+          <span><strong>Auch mit dem Finger schreiben</strong><span class="muted">Nur wenn du keinen Stift hast. Der Handballen stört dann.</span></span>
+          <input id="set-finger" type="checkbox" role="switch">
+        </label>
+        <label class="switch-row" for="set-predict" id="predict-row">
+          <span><strong>Stift-Vorhersage</strong><span class="muted" id="predict-note">Lässt die Tinte dichter an der Stiftspitze erscheinen.</span></span>
+          <input id="set-predict" type="checkbox" role="switch">
+        </label>
+        <div class="row pen-row">
+          <p>Kommt dein Stift flüssig an? Der Stift-Test zeigt, was dein Gerät liefert.</p>
+          <div class="row-actions"><button class="btn" id="pen-test" type="button">Stift-Test</button></div>
+        </div>
+      </section>
+
+      <section class="group" id="g-admin-box" aria-labelledby="g-admin" hidden>
+        <h2 id="g-admin">Übersicht</h2>
+        <div class="row">
+          <p id="admin-sum">&nbsp;</p>
+          <div class="row-actions"><button class="btn" id="admin-sync" type="button" hidden>Jetzt abgleichen</button></div>
+        </div>
+        <div class="admin-scroll"><table class="admin" id="admin-table"></table></div>
+      </section>
+
+      <section class="group" aria-labelledby="g-leave">
+        <h2 id="g-leave">Abmelden und Löschen</h2>
+        <div class="row">
+          <p id="leave-text">Deine Zeilen bleiben gespeichert, wenn du dich abmeldest.</p>
+          <div class="row-actions">
+            <button class="btn" id="signout" type="button">Abmelden</button>
+            <button class="btn danger-quiet" id="delete-all" type="button">Alles löschen</button>
+          </div>
+        </div>
+        <div class="confirm-box" id="delete-box" hidden>
+          <p>Wirklich alles löschen? Alle deine Zeilen und dein Konto werden entfernt. Das lässt sich nicht rückgängig machen.</p>
+          <div class="row-actions">
+            <button class="btn" id="delete-no" type="button">Abbrechen</button>
+            <button class="btn primary danger" id="delete-yes" type="button">Ja, alles löschen</button>
+          </div>
+        </div>
+      </section>
+
+      <p class="fine version" id="version"></p>
+    </div>
+  </section>
+</main>
+
+<dialog class="dlg pen-dlg" id="dlg-pen" aria-labelledby="pen-title">
+  <div class="look-head">
+    <h2 id="pen-title">Stift-Test</h2>
+    <button class="btn primary" id="pen-close" type="button"><span>Schließen</span></button>
+  </div>
+  <p class="look-note">Schreib ein paar Wörter in das Feld. Hier wird nichts gespeichert.</p>
+  <div class="pen-pad"><canvas id="pen-canvas"></canvas></div>
+  <p class="pen-verdict" id="pen-verdict" aria-live="polite"></p>
+  <dl class="kv" id="pen-values"></dl>
+  <div class="actions">
+    <button class="btn" id="pen-clear" type="button"><span>Nochmal</span></button>
+    <button class="btn" id="pen-copy" type="button"><span>Werte kopieren</span></button>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

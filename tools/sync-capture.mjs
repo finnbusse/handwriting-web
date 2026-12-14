@@ -30,7 +30,7 @@ if (process.argv[2] === '--check') {
 
 const src = resolve(process.argv[2] || '../handwriting-ml-fable');
 const git = (...a) => execFileSync('git', ['-C', src, ...a], { encoding: 'utf8' }).trim();
-const dirty = git('status', '--porcelain', '--', ...FILES.map((f) => `web/${f}`));
+const dirty = git('status', '--porcelain', '--', 'web/index.html', ...FILES.map((f) => `web/${f}`));
 if (dirty) { console.error('upstream files have uncommitted changes:\n' + dirty); process.exit(1); }
 const files = {};
 for (const f of FILES) {
@@ -39,8 +39,21 @@ for (const f of FILES) {
   copyFileSync(join(src, 'web', f), to);
   files[f] = sha(to);
 }
+// The capture markup (icon sprite and the capture section) is cut out of the upstream page,
+// so it always matches the element ids view.js expects.
+const page = readFileSync(join(src, 'web', 'index.html'), 'utf8');
+const cut = (from, to) => {
+  const a = page.indexOf(from);
+  const b = page.indexOf(to, a);
+  if (a < 0 || b < 0) { console.error(`marker not found in index.html: ${from}`); process.exit(1); }
+  return page.slice(a, b + to.length);
+};
+const sprite = cut('<svg width="0" height="0"', '</svg>');
+const section = cut('<section class="view view-capture" id="v-erfassen"', '</dialog>\n  </section>');
+writeFileSync(join(DEST, 'capture.html'), `${sprite}\n${section}\n`);
+files['capture.html'] = sha(join(DEST, 'capture.html'));
 writeFileSync(MANIFEST, JSON.stringify({
   source: 'https://github.com/finnbusse/handwriting-ml-fable', path: 'web/',
   commit: git('rev-parse', 'HEAD'), files,
 }, null, 2) + '\n');
-console.log(`copied ${FILES.length} files from ${git('rev-parse', '--short', 'HEAD')}`);
+console.log(`copied ${FILES.length} files and the capture markup from ${git('rev-parse', '--short', 'HEAD')}`);

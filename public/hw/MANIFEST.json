@@ -14,6 +14,7 @@
     "styles.css": "d37fd9d8c31eab581e161524b857d194150b42a1a26abf2c73ec505b0f501079",
     "prompts/de-core.json": "3cfb2a71eb60be7aaa37c733dd70c11ac3f9de09ba4df0a65e465b105b4e9507",
     "fonts/instrument-sans-latin-wght.woff2": "2ee17598a98d8a59e4df8152d015bec9ab8e4d5672cc0ab42bef806b568e3971",
-    "fonts/OFL.txt": "c27a3c53c3beed7f5c26853afa15991478ff7145d3754a36b0382f84e10c0d03"
+    "fonts/OFL.txt": "c27a3c53c3beed7f5c26853afa15991478ff7145d3754a36b0382f84e10c0d03",
+    "capture.html": "71151d5e210f22ebd8cb40b01e6a233dca8cf86109089e61be7edcf9b2319b75"
   }
 }
