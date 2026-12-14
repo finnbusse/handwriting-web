@@ -35,6 +35,8 @@ function repoOf(user) {
     modelRepoId: () => 'models',
     classify401: async () => 'auth',
     async downloadFile(repo, path, { signal } = {}) {
+      // The view also asks for a description of the training data; models here have none.
+      if (path.endsWith('/trained_on.json')) throw new RepoError('notfound');
       let r;
       try { r = await fetch(`/api/write/repo/${path}`, { credentials: 'same-origin', cache: 'no-store', signal }); }
       catch (e) { throw new RepoError(e && e.name === 'AbortError' ? 'cancelled' : 'network'); }
@@ -76,6 +78,23 @@ function storeOf(user) {
   };
 }
 
+/**
+ * The model choice, in the open: the view keeps it under "Stil", "Erweitert". Whoever has
+ * more than one model gets it next to the status line instead; with a single model there
+ * is nothing to choose and it stays out of the way.
+ */
+function showModelChoice() {
+  const row = $('gen-model-row');
+  const pick = $('gen-model-pick');
+  const tools = document.querySelector('#gen-work .gen-tools');
+  if (!row || !pick || !tools) return;
+  row.className = 'write-model';
+  tools.before(row);
+  const sync = () => row.classList.toggle('single', pick.options.length <= 2);     // "Neuestes" and one model
+  new MutationObserver(sync).observe(pick, { childList: true });
+  sync();
+}
+
 async function main() {
   self.__writeStarted = true;
   const me = await api('GET', '/api/me');
@@ -89,6 +108,7 @@ async function main() {
   const view = createGenerateView({ store: storeOf(user), hf: repoOf(user), toast, signIn: () => { location.href = '/'; } });
   document.body.dataset.route = 'schreiben';
   $('v-schreiben').hidden = false;
+  showModelChoice();
   await view.init();
   view.show();
   window.__write = { view, user };
