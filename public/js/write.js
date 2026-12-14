@@ -77,6 +77,7 @@ function storeOf(user) {
 }
 
 async function main() {
+  self.__writeStarted = true;
   const me = await api('GET', '/api/me');
   if (!me.ok) return note('Keine Verbindung', 'Die Seite konnte nicht geladen werden. Bitte später noch einmal versuchen.', '/schreiben', 'Nochmal versuchen');
   const user = me.data.user;

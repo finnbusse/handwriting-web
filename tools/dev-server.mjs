@@ -60,7 +60,9 @@ export async function serve({ db, env = {}, port = 0, host = '127.0.0.1' }) {
       let file = join(PUBLIC, rel);
       if (!file.startsWith(PUBLIC)) { res.writeHead(403); res.end(); return; }
       if (rel.endsWith('/') || rel === '') file = join(file, 'index.html');
-      const data = await readFile(file).catch(() => null);
+      // Like Cloudflare's static assets: /schreiben is public/schreiben.html.
+      let data = await readFile(file).catch(() => null);
+      if (!data && !extname(file)) { file += '.html'; data = await readFile(file).catch(() => null); }
       if (!data) { res.writeHead(404); res.end('not found'); return; }
       res.writeHead(200, { ...site, 'Content-Type': TYPES[extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
       res.end(data);
