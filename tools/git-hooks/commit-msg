@@ -1,0 +1,15 @@
+#!/bin/sh
+# Every commit of this repository is Finn Busse's alone (CLAUDE.md): this hook takes any
+# co-author line, session link or "Generated with" line of an AI tool out of the message.
+# Turned on with: git config core.hooksPath tools/git-hooks
+msg="$1"
+tmp="$msg.tmp.$$"
+awk '
+  BEGIN { IGNORECASE = 1 }
+  tolower($0) ~ /^co-authored-by:/ && tolower($0) ~ /(claude|anthropic|openai|copilot|chatgpt|gemini|cursor)/ { next }
+  /^Claude-Session:/ { next }
+  tolower($0) ~ /generated (with|by) \[?(claude|copilot|chatgpt)/ { next }
+  /claude\.ai\/code\/session_/ { next }
+  { lines[++n] = $0 }
+  END { while (n > 0 && lines[n] ~ /^[ \t]*$/) n--; for (i = 1; i <= n; i++) print lines[i] }
+' "$msg" > "$tmp" && mv "$tmp" "$msg"

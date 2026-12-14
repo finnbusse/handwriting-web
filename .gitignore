@@ -1,0 +1,15 @@
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+.env
+.env.*
+!.env.example
+.DS_Store
+dist/
+*.log
+
+# never in the repository: models, recordings, keys
+model/
+*.hws
+keys.json
