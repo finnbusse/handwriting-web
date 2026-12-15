@@ -111,6 +111,35 @@ export async function startHub() {
   return { state, base: `http://127.0.0.1:${server.address().port}`, stop: () => new Promise((r) => server.close(r)) };
 }
 
+/** A stand-in for the part of GitHub the app uses: starting the training workflow and listing its runs. */
+export async function startGitHub() {
+  const state = { token: 'gh-token', runs: [], dispatches: [], seen: [], status: null, nextId: 9001 };
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://gh');
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    const text = Buffer.concat(chunks).toString('utf8');
+    const send = (status, body) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(body === undefined ? '' : JSON.stringify(body)); };
+    state.seen.push({ method: req.method, path: url.pathname, auth: req.headers.authorization || null });
+    if (state.status) return send(state.status, { message: 'forced' });
+    const m = /^\/repos\/([^/]+\/[^/]+)\/actions\/workflows\/train-writer\.yml\/(runs|dispatches)$/.exec(url.pathname);
+    if (!m) return send(404, { message: 'Not Found' });
+    if (m[2] === 'runs' && req.method === 'GET') return send(200, { total_count: state.runs.length, workflow_runs: state.runs });
+    if (m[2] === 'dispatches' && req.method === 'POST') {
+      if (req.headers.authorization !== `Bearer ${state.token}`) return send(401, { message: 'Bad credentials' });
+      const b = JSON.parse(text);
+      state.dispatches.push({ repo: m[1], ...b });
+      const i = b.inputs || {};
+      state.runs.unshift({ id: state.nextId++, status: 'queued', conclusion: null, display_title: `${i.writer} ${i.kind} ${i.stage}`,
+        created_at: new Date().toISOString(), run_started_at: new Date().toISOString(), updated_at: new Date().toISOString() });
+      return send(204);
+    }
+    return send(405, { message: 'no' });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  return { state, base: `http://127.0.0.1:${server.address().port}`, stop: () => new Promise((r) => server.close(r)) };
+}
+
 /** Calls the app like a browser on one device: keeps cookies, sends the Origin header. */
 export function client(ctxOf, origin = 'https://app.test') {
   const jar = new Map();

@@ -7,6 +7,7 @@ import { problem, prepare, LIMITS, PROMPT_ID } from './validate.js';
 import { syncUser, pendingUsers, pendingCount, hfBase, ownerTarget, userDatasetName } from './sync.js';
 import { json, readCookies, cookie, randomToken, randomCode, sha256, sha256b64, sameSecret, encrypt, slug, cleanName } from './util.js';
 import { writeRoutes } from './write.js';
+import { trainRoutes } from './train.js';
 
 export const CONSENT_VERSION = '2026-12-14';
 const SESSION_DAYS = 180;
@@ -373,6 +374,7 @@ const ROUTES = [
   ['GET', /^\/api\/admin\/lines\/([^/]+)$/, adminLine],
   ['POST', /^\/api\/admin\/sync$/, adminSync],
   ...writeRoutes({ fail, requireUser, requireAdmin, isAdmin, body }),
+  ...trainRoutes({ fail, requireAdmin, body }),
 ];
 
 export async function handle(request, ctx) {
