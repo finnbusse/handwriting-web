@@ -133,6 +133,8 @@ try {
   const w1 = await write(a.page, TEXT);
   check(`admin: a note is written (${w1.ms} ms, ${w1.inked} px of ink)`, w1.done && w1.inked > 1500, JSON.stringify(w1.debug));
   await shot(a.page, 'w02-admin-note');
+  const by = await a.page.evaluate(async () => (await import('/ink/js/generate/engine-client.js')).piecesByKernel());
+  check(`admin: the fast kernel wrote it (${by.wasm} pieces with WebAssembly, ${by.js} with JavaScript)`, by.wasm > 0 && by.js === 0, JSON.stringify(by));
 
   if (others.length) {
     const before = (await debug(a.page)).sha;

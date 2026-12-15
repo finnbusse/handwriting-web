@@ -19,7 +19,7 @@ sind für alle gleich; danach kommen beliebig viele weitere.
 einer trainierten Handschrift geschrieben. Die Seite ist für alle aus, bis sie in
 der Übersicht für eine Person freigegeben wird. Dort wird auch festgelegt, welche
 Modelle die Person auswählen kann und welches davon ihr Standard ist. Admins sehen
-alle Modelle.
+alle Modelle. Gerechnet wird mit dem schnellen Rechenkern (WebAssembly); wo ein Browser ihn nicht ausführen kann, rechnet die Engine von selbst in JavaScript weiter.
 
 | Ordner | Inhalt |
 |---|---|

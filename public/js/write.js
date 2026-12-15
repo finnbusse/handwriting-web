@@ -6,6 +6,7 @@
 import { api } from './api.js';
 import * as store from '/ink/js/store.js';
 import { createGenerateView } from '/ink/js/generate/view.js';
+import { setKernel } from '/ink/js/generate/engine-client.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -95,8 +96,20 @@ function showModelChoice() {
   sync();
 }
 
+/**
+ * The fast kernel (WebAssembly) computes here unless the device says otherwise. The engine
+ * checks it against the model when it loads and computes in JavaScript by itself where a
+ * browser cannot run it. "hw.kernel" = "js" on the device keeps the JavaScript kernel.
+ */
+function chooseKernel() {
+  let stored = null;
+  try { stored = localStorage.getItem('hw.kernel'); } catch (_) { /* no storage: the choice holds for this visit */ }
+  if (stored !== 'js') setKernel('wasm');
+}
+
 async function main() {
   self.__writeStarted = true;
+  chooseKernel();
   const me = await api('GET', '/api/me');
   if (!me.ok) return note('Keine Verbindung', 'Die Seite konnte nicht geladen werden. Bitte später noch einmal versuchen.', '/schreiben', 'Nochmal versuchen');
   const user = me.data.user;
