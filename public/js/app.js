@@ -512,9 +512,9 @@ const WRITE_ERRORS = {
   models: 'Eines der Modelle gibt es nicht mehr. Bitte die Seite neu laden.',
 };
 
-async function renderWriteBox(key, w) {
+async function renderWriteBox(key, w, keepTrain = false) {
   const box = $('adm-write');
-  box.hidden = true;
+  if (!keepTrain) box.hidden = true;
   $('aw-state').textContent = '';
   const [r, log] = await Promise.all([api('GET', '/api/admin/write'), api('GET', `/api/admin/writers/${encodeURIComponent(key)}/log?limit=40`)]);
   if (adm.key !== key || !r.ok) return;
@@ -550,6 +550,113 @@ async function renderWriteBox(key, w) {
   }
   if (!entries.children.length) entries.append(node('li', 'fine', 'Noch nichts.'));
   box.hidden = false;
+  if (!keepTrain) renderTrainBox(key);
+}
+
+// ---------- one person: a new model (the training runs on GitHub, the model then joins the list above) ----------
+
+const RUN_STATE = { waiting: 'wartet auf einen Rechner', running: 'läuft', done: 'fertig', failed: 'fehlgeschlagen', cancelled: 'abgebrochen' };
+const TRAIN_ERRORS = {
+  train_lines: 'Dafür sind noch zu wenige Zeilen im Datensatz.',
+  train_token: 'Der Schlüssel für GitHub fehlt noch.',
+  train_token_rejected: 'GitHub nimmt den hinterlegten Schlüssel nicht an. Er ist abgelaufen oder darf keine Workflows starten.',
+  train_workflow: 'GitHub findet den Trainings-Workflow nicht.',
+  train_running: 'Für diese Person läuft schon ein Training.',
+  train_unreachable: 'GitHub antwortet gerade nicht. Bitte gleich noch einmal versuchen.',
+};
+const train = { timer: 0, key: null, wasRunning: false, startedAt: 0 };
+const RUN_APPEARS_MS = 150000;          // GitHub lists a run some seconds after it was started
+const minutesSince = (iso) => Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+
+function showRuns(runs) {
+  const list = $('aw-runs');
+  list.textContent = '';
+  for (const r of runs || []) {
+    const li = node('li', '');
+    li.dataset.state = r.state;
+    const what = `${KIND[r.kind] || r.kind}, ${r.stage === 'release' ? 'fertiges Modell' : 'Probe'}`;
+    const how = r.state === 'running' ? `läuft seit ${minutesSince(r.started)} Min.`
+      : r.state === 'done' ? `fertig, ${when(r.updated)}` : r.state === 'waiting' ? RUN_STATE.waiting : `${RUN_STATE[r.state] || r.state}, ${when(r.updated)}`;
+    const left = node('span', '');
+    left.append(node('strong', '', how), document.createTextNode(` (${what})`));
+    li.append(left);
+    if (/^https:\/\/github\.com\//.test(r.url)) li.append(Object.assign(node('a', '', 'Auf GitHub ansehen'), { href: r.url, target: '_blank', rel: 'noopener noreferrer' }));
+    list.append(li);
+  }
+}
+
+/** The box "Neues Modell trainieren" of the person shown; keeps looking while a run is under way. */
+async function renderTrainBox(key, quiet = false) {
+  clearTimeout(train.timer);
+  const box = $('aw-train');
+  if (!quiet) { box.hidden = true; $('aw-train-state').textContent = ''; train.wasRunning = false; train.startedAt = 0; }
+  train.key = key;
+  const r = await api('GET', `/api/admin/writers/${encodeURIComponent(key)}/train`);
+  if (adm.key !== key || train.key !== key) return;
+  if (!r.ok) { if (quiet) train.timer = setTimeout(() => renderTrainBox(key, true), 30000); return; }
+  const d = r.data;
+  const enough = d.in_dataset >= d.min_lines;
+  $('aw-train-sub').textContent = enough
+    ? `Aus ${zeilen(d.in_dataset)} im Datensatz. Das Training läuft kostenlos auf GitHub und dauert etwa eine Viertelstunde; das neue Modell steht danach oben in der Liste.`
+    : `Ein Modell braucht mindestens ${d.min_lines} Zeilen im Datensatz. Bisher sind es ${d.in_dataset}${d.lines > d.in_dataset ? ` (${d.lines - d.in_dataset} warten noch auf den Abgleich)` : ''}.`;
+  $('aw-train-choices').hidden = !enough;
+  $('aw-train-go').hidden = !enough || !d.ready;
+  $('aw-manual').hidden = !enough || d.ready;
+  $('aw-key').textContent = key;
+  if (/^https:\/\/github\.com\//.test(d.page)) $('aw-train-page').href = d.page;
+  showRuns(d.runs);
+  const last = (d.runs || [])[0];
+  // Just started from here: until GitHub lists that run, the old list says nothing about it.
+  let appearing = false;
+  if (train.startedAt) {
+    const listed = last && new Date(last.started).getTime() > train.startedAt - 120000;
+    if (listed || Date.now() - train.startedAt > RUN_APPEARS_MS) train.startedAt = 0;
+    else appearing = true;
+  }
+  const under = !!d.running || appearing;
+  $('aw-train-go').disabled = under;
+  if (appearing) $('aw-train-state').textContent = 'Gestartet. GitHub braucht einen Moment, bis das Training erscheint.';
+  else if (d.running) $('aw-train-state').textContent = 'Ein Training läuft.';
+  else if (train.wasRunning) {
+    const done = last && last.state === 'done';
+    $('aw-train-state').textContent = done ? 'Das Training ist fertig. Das neue Modell steht oben in der Liste.'
+      : last && last.state === 'failed' ? 'Das Training ist fehlgeschlagen.' : 'Das Training ist zu Ende.';
+    train.wasRunning = false;
+    box.hidden = false;
+    if (done) await renderWriteBox(key, { first_name: adm.first }, true);
+    return;
+  }
+  train.wasRunning = under;
+  box.hidden = false;
+  if (under) train.timer = setTimeout(() => renderTrainBox(key, true), appearing ? 8000 : 20000);
+}
+
+async function startTraining() {
+  const key = adm.key;
+  if (!key) return;
+  const pick = (name) => (document.querySelector(`input[name="${name}"]:checked`) || {}).value;
+  const go = $('aw-train-go');
+  if (go.disabled) return;
+  go.disabled = true;
+  $('aw-train-state').textContent = 'Wird gestartet …';
+  const r = await api('POST', `/api/admin/writers/${encodeURIComponent(key)}/train`, { kind: pick('aw-kind'), stage: pick('aw-stage') });
+  if (adm.key !== key) return;
+  if (!r.ok) {
+    $('aw-train-state').textContent = TRAIN_ERRORS[r.data && r.data.error] || 'Das Training konnte nicht gestartet werden.';
+    go.disabled = false;
+    return;
+  }
+  $('aw-train-state').textContent = 'Gestartet. GitHub braucht einen Moment, bis das Training erscheint.';
+  train.wasRunning = true;
+  train.startedAt = Date.now();
+  clearTimeout(train.timer);
+  train.timer = setTimeout(() => renderTrainBox(key, true), 6000);
+}
+
+async function copyKey() {
+  const key = $('aw-key').textContent;
+  try { await navigator.clipboard.writeText(key); toast('Schlüssel kopiert.'); }
+  catch (_) { const sel = getSelection(); sel.selectAllChildren($('aw-key')); toast('Der Schlüssel ist markiert, bitte von Hand kopieren.'); }
 }
 
 async function saveWriteBox() {
@@ -647,6 +754,8 @@ function wire() {
   $('admin-reload').addEventListener('click', busy($('admin-reload'), () => renderAdmin()));
   $('adm-back').addEventListener('click', () => { location.hash = '#/uebersicht'; });
   $('aw-save').addEventListener('click', busy($('aw-save'), saveWriteBox));
+  $('aw-train-go').addEventListener('click', startTraining);
+  $('aw-key-copy').addEventListener('click', copyKey);
   $('adm-more').addEventListener('click', () => renderPerson(adm.key, true));
   $('signout').addEventListener('click', busy($('signout'), signOut));
   $('delete-all').addEventListener('click', () => { $('delete-box').hidden = false; $('delete-yes').focus(); });

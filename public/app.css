@@ -158,6 +158,20 @@ body[data-route="start"] .door { display: grid; }
 .aw-text span { font-size: .85em; opacity: .75; }
 .aw-default { display: flex; align-items: center; gap: 6px; font-size: .9em; white-space: nowrap; }
 .aw-actions { align-items: center; justify-content: flex-end; gap: 12px; }
+.aw-train { display: grid; gap: 12px; padding-top: 18px; border-top: 1px solid var(--line); }
+.aw-train h3 { font-size: 15px; font-weight: 600; color: var(--muted); }
+.aw-train .fine { margin-top: 0; }
+.aw-choices { display: flex; flex-wrap: wrap; gap: 12px 40px; }
+.aw-choice { border: 0; padding: 0; margin: 0; display: grid; gap: 4px; min-width: 0; }
+.aw-choice legend { padding: 0; margin-bottom: 4px; font-size: 15px; color: var(--muted); }
+.aw-choice label { display: flex; align-items: center; gap: 10px; min-height: 40px; }
+.aw-manual { display: grid; gap: 10px; }
+.aw-manual .row-actions { align-items: center; }
+.aw-key { font-variant-numeric: tabular-nums; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; user-select: all; }
+.aw-runs { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.aw-runs li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; font-size: 15px; }
+.aw-runs li[data-state="failed"] strong { color: var(--danger, #B3261E); }
+.aw-runs a { color: var(--accent); }
 .aw-log summary { cursor: pointer; }
 .aw-entries { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 10px; }
 .aw-entries p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }

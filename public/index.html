@@ -203,6 +203,35 @@
             <span class="fine" id="aw-state" role="status"></span>
             <button class="btn primary" id="aw-save" type="button">Speichern</button>
           </div>
+          <div class="aw-train" id="aw-train" hidden>
+            <h3 id="aw-train-title">Neues Modell trainieren</h3>
+            <p class="fine" id="aw-train-sub"></p>
+            <div class="aw-choices" id="aw-train-choices">
+              <fieldset class="aw-choice">
+                <legend>Umfang</legend>
+                <label><input type="radio" name="aw-kind" value="lora" checked><span>Nur Adapter</span></label>
+                <label><input type="radio" name="aw-kind" value="full"><span>Ganzes Modell</span></label>
+              </fieldset>
+              <fieldset class="aw-choice">
+                <legend>Verwendung</legend>
+                <label><input type="radio" name="aw-stage" value="trial" checked><span>Probe, nur für dich sichtbar</span></label>
+                <label><input type="radio" name="aw-stage" value="release"><span>Fertiges Modell</span></label>
+              </fieldset>
+            </div>
+            <div class="row-actions aw-actions">
+              <span class="fine" id="aw-train-state" role="status"></span>
+              <button class="btn" id="aw-train-go" type="button">Training starten</button>
+            </div>
+            <div class="aw-manual" id="aw-manual" hidden>
+              <p class="fine">Von hier aus geht das, sobald in Cloudflare das Secret <code>GH_TRAIN_TOKEN</code> gesetzt ist. Bis dahin auf GitHub: „Run workflow“ wählen und bei „writer“ diesen Schlüssel eintragen.</p>
+              <div class="row-actions">
+                <code class="aw-key" id="aw-key"></code>
+                <button class="btn" id="aw-key-copy" type="button">Schlüssel kopieren</button>
+                <a class="btn" id="aw-train-page" target="_blank" rel="noopener noreferrer">Auf GitHub öffnen</a>
+              </div>
+            </div>
+            <ul class="aw-runs" id="aw-runs"></ul>
+          </div>
           <details class="aw-log">
             <summary>Was die Person schreiben ließ</summary>
             <ul class="aw-entries" id="aw-log"></ul>
