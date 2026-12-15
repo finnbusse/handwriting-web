@@ -26,7 +26,7 @@ alle Modelle.
 | `public/` | die Seite selbst, ohne Build-Schritt (HTML, CSS, ES-Module) |
 | `public/hw/` | Schreibfeld, Vorlagen und Speicher, unverändert übernommen aus handwriting-ml (siehe unten) |
 | `public/ink/` | Schreib-Ansicht und Schreib-Engine für „Meine Schrift“, unverändert übernommen aus handwriting-ml (`MANIFEST.json` nennt Commit und Prüfsummen) |
-| `server/` | die API: Anmeldung, Zeilen, Abgleich mit dem Datensatz, Übersicht für Admins |
+| `server/` | die API: Anmeldung, Zeilen, Abgleich mit dem Datensatz, Übersicht für Admins, Modelle und Trainingsstart |
 | `worker/` | Einstieg für Cloudflare Workers; reicht `/api/*` und `/auth/*` an die API, alles andere an `public/` |
 | `db/migrations/` | das Datenbankschema (PostgreSQL bei Neon) |
 | `tests/` | API-Tests gegen ein lokales PostgreSQL, ein Browser-Test mit simuliertem Stift |
@@ -72,6 +72,7 @@ alles Geheime ist ein Secret am Worker und steht nirgends im Repository:
 | `HF_DATASET_TOKEN` | Schreibrecht auf den Sammel-Datensatz; am besten ein fein eingestellter Token, der nur diesen einen Datensatz schreiben darf |
 | `HF_OAUTH_CLIENT_SECRET` | nur nötig, wenn die Hugging-Face-App ein Client-Secret verlangt |
 | `HF_MODELS_TOKEN` | Leserecht auf das private Modell-Repo; fehlt er, wird `HF_DATASET_TOKEN` benutzt, der das Repo dann lesen können muss |
+| `GH_TRAIN_TOKEN` | startet das Training einer Person aus der Übersicht; ein fein eingestellter GitHub-Token nur für das Repository handwriting-ml-fable mit dem Recht „Actions: Read and write“. Fehlt er, zeigt die Übersicht den Weg von Hand |
 
 Die Modelle für „Meine Schrift“ liegen im privaten Modell-Repo `HF_MODELS`
 (Standard: `finnbusse/handwriting-ml-usermodels`). Der Browser bekommt sie nie
@@ -81,6 +82,22 @@ Schrift es ist: `<nutzername>-v<version>-<datum>-<uhrzeit>`.
 
 Wer die Übersicht über alle Personen sehen darf, steht in `ADMIN_HF_USERS`
 (Hugging-Face-Namen, durch Komma getrennt).
+
+### Ein Modell trainieren
+
+In der Übersicht steht bei jeder Person „Neues Modell trainieren“: nur Adapter
+oder ganzes Modell, als Probe (nur für Admins sichtbar) oder als fertiges Modell.
+Das Training selbst läuft nicht hier, sondern kostenlos auf GitHub, im Workflow
+`train-writer.yml` von handwriting-ml. Die App startet ihn, zeigt den Stand und
+nimmt das fertige Modell in die Liste der Person auf. Nötig sind mindestens
+20 Zeilen, die schon im Datensatz liegen.
+
+Das Protokoll des Workflows ist öffentlich. Deshalb geht nur der zufällige
+Schlüssel der Person hinein, nie ein Name und nie ein Text; am Titel
+`<schlüssel> <umfang> <verwendung>` erkennt die App, zu wem ein Lauf gehört.
+
+Ohne Einstellung gelten `finnbusse/handwriting-ml-fable`, der Branch `master` und
+das Grundmodell `mixbf`; `TRAIN_REPO`, `TRAIN_REF` und `TRAIN_BASE` ändern das.
 
 ## Das Schreibfeld kommt aus handwriting-ml
 
@@ -103,6 +120,12 @@ einem Ordner, der `models/<id>/model.json` und `model.bin` enthält:
 
 ```bash
 MODELS=<ordner> node tests/browser/write.mjs
+```
+
+Den Trainingsstart prüft ein eigener Browser-Test mit nachgebautem GitHub:
+
+```bash
+node tests/browser/train.mjs
 ```
 
 ## Was hier nie liegt
